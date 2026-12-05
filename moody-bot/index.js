@@ -46,6 +46,7 @@ const {
     isJidGroup,
     jidNormalizedUser,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     getContentType,
     delay,
     isJidStatusBroadcast,
@@ -91,9 +92,30 @@ const config = require(_0x2d8e0a(0x1c4)),
     const _0x39621e = _0x2d8e0a;
     let _0x1bd200 = pluginLoader("../handlers/commands"),
       _0x2c0471 = pluginLoader(_0x39621e(0x15e));
-    const _0xa84895 = Object["assign"](_0x1bd200, _0x2c0471),
-      { version: _0x141cb5, isLatest: _0x2e50e2 } =
-        await fetchLatestBaileysVersion();
+    const _0xa84895 = Object["assign"](_0x1bd200, _0x2c0471);
+    let { version: _0x141cb5, isLatest: _0x2e50e2, error: versionFetchError } =
+      await fetchLatestBaileysVersion();
+    if (!_0x2e50e2) {
+      console.warn(
+        "[VERSION] No se pudo consultar la version recomendada de Baileys:",
+        versionFetchError,
+      );
+      const waWebVersion = await fetchLatestWaWebVersion();
+      if (!waWebVersion.isLatest) {
+        console.error(
+          "[VERSION] No se pudo obtener una version actualizada de WhatsApp Web:",
+          waWebVersion.error,
+        );
+        throw new Error("No se pudo obtener una version compatible de WhatsApp Web.");
+      }
+
+      _0x141cb5 = waWebVersion.version;
+      _0x2e50e2 = true;
+      console.log(
+        "[VERSION] Version obtenida directamente de WhatsApp Web:",
+        _0x141cb5.join("."),
+      );
+    }
     console["log"](
       color(_0x39621e(0x17e), _0x39621e(0x1a5)),
       _0x39621e(0x184),
@@ -138,7 +160,6 @@ const config = require(_0x2d8e0a(0x1c4)),
         await useMultiFileAuthState(config[_0x39621e(0x173)]),
       _0x50cc0b = makeWASocket({
         version: _0x141cb5,
-        printQRInTerminal: !![],
         logger: pino({ level: _0x39621e(0x1a0) }),
         msgRetryCounterMap: msgRetryCounterMap,
         auth: {
@@ -162,7 +183,6 @@ const config = require(_0x2d8e0a(0x1c4)),
         defaultQueryTimeoutMs: undefined,
         qrTimeout: 0x3e8 * 0x3c,
         userDevicesCache: new NodeCache({ stdTTL: 0x0, checkperiod: 0x0 }),
-        waWebSocketUrl: _0x39621e(0x151),
       });
     const activeChatPresences = new Map();
     let lastGlobalPresence = null;
