@@ -82,7 +82,7 @@ module.exports = {
 
       📅 _${formattedDate}_
 
-    >> ⋆｡°✩ ✦ ムーディー・ボット ✦ ✩°｡⋆
+    >  >⋆｡°✩ ✦ ムーディー・ボット ✦ ✩°｡⋆
         ₊˚⊹♡ 𐙚 ˶ᵔ ᵕ ᵔ˶ 𐙚 ♡⊹˚₊`;
 
         await m.reply(text);
