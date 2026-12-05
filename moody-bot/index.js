@@ -64,6 +64,13 @@ let package = require(_0x2d8e0a(0x16f));
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 const decryptionFailures = new Map();
+
+// ─── Cache global de View Once ───────────────────────────────
+global.viewOnceCache = global.viewOnceCache || new Map();
+const VIEW_ONCE_CACHE_MAX = 100;                                 // máximo de entradas
+const VIEW_ONCE_MAX_BYTES = 50 * 1024 * 1024;                    // 50 MB por archivo
+// ─────────────────────────────────────────────────────────────
+
 const DECRYPTION_FAILURE_WINDOW_MS = 60000;
 const DECRYPTION_FAILURE_THRESHOLD = 3;
 const groupMetadataCache = new Map();
@@ -346,6 +353,59 @@ const config = require(_0x2d8e0a(0x1c4)),
           const { isOwnerMatch, resolveCandidates } = require("./utils/ownerIdentity");
           const { remainingJailMs, formatDuration } = require("./utils/jailStore");
           for (const _0x1e1ded of _0x2ab072[_0x50ab7d(0x193)]) {
+
+            // ── Cache automático de View Once ─────────────────────
+            try {
+              if (_0x1e1ded.message) {
+                const viewOnce = _0x1e1ded.message.viewOnceMessageV2
+                              || _0x1e1ded.message.viewOnceMessage
+                              || _0x1e1ded.message.viewOnceMessageV2Extension;
+
+                if (viewOnce?.message) {
+                  const innerType = ["imageMessage", "videoMessage", "audioMessage"].find(
+                    (k) => viewOnce.message[k],
+                  );
+
+                  if (innerType) {
+                    const { downloadMediaMessage } = require("@whiskeysockets/baileys");
+
+                    const buffer = await downloadMediaMessage(
+                      _0x1e1ded,
+                      "buffer",
+                      {},
+                      {
+                        logger: console,
+                        reuploadRequest: _0x50cc0b.updateMediaMessage?.bind(_0x50cc0b),
+                      },
+                    );
+
+                    if (buffer && buffer.length > 0 && buffer.length <= VIEW_ONCE_MAX_BYTES) {
+                      global.viewOnceCache.set(_0x1e1ded.key.id, {
+                        buffer,
+                        type: innerType,
+                        mimetype: viewOnce.message[innerType]?.mimetype || null,
+                        timestamp: Date.now(),
+                      });
+
+                      // cap de memoria: eliminar la entrada más vieja si se excede
+                      if (global.viewOnceCache.size > VIEW_ONCE_CACHE_MAX) {
+                        global.viewOnceCache.delete(
+                          global.viewOnceCache.keys().next().value,
+                        );
+                      }
+
+                      console.log(
+                        `[VIEWONCE CACHE] Guardado: ${_0x1e1ded.key.id} (${innerType})`,
+                      );
+                    }
+                  }
+                }
+              }
+            } catch {
+              // silencioso: si falla el download, no cortamos el handler
+            }
+            // ──────────────────────────────────────────────────────
+
             if (_0x1e1ded.key?.fromMe) {
               // Los envíos del propio socket llegan como "append"; solo se aceptan
               // comandos escritos desde otro dispositivo de la misma cuenta.
