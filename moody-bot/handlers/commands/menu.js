@@ -22,6 +22,18 @@ try {
 const { getCountryInfo, getTimeByJid } = countryUtils;
 const { getDevice } = require("@whiskeysockets/baileys");
 const _ = require("lodash");
+
+// 👇 IMPORTACIÓN SEGURA DE TUS REDES (archivo aparte)
+let getSocialsLines = () => "";
+const SOCIALS_PATH = path.resolve(__dirname, "social.js");
+if (fs.existsSync(SOCIALS_PATH)) {
+  try {
+    ({ getSocialsLines } = require(SOCIALS_PATH));
+  } catch (e) {
+    console.warn("[SOCIALS] No se pudo cargar social.js:", e.message);
+  }
+}
+
 const BOT_PREFIXES = ["~", "/", ".", "#", "-", "‘", "*", "—"];
 const MENU_IMAGE_PATH = path.resolve(__dirname, "../../media/menu1.jpeg");
 const READ_MORE_SEPARATOR = String.fromCharCode(8206).repeat(4001);
@@ -208,6 +220,15 @@ module.exports = {
       const botName = BOT_CONFIG.BOT_NAME || "ムーディー・ボット";
       const databaseSizes = await getDatabaseSizes();
 
+      // 👇 REDES ENTRE RUNTIME Y DB
+      let socialsBlock = "";
+      try {
+        socialsBlock = getSocialsLines();
+      } catch (error) {
+        console.error("[SOCIALS] Error al construir redes:", error);
+      }
+      const socialsLine = socialsBlock ? `${socialsBlock}\n` : "";
+
       const before = (commandCount) =>
         `  ${saludo} @${mentionNumber} 🌱\n` +
         `  ʙɪᴇɴᴠᴇɴɪᴅᴏ ᴀʟ ᴍᴇɴᴜ ᴅᴇ *${toSmallCaps(botName)}*\n` +
@@ -216,6 +237,7 @@ module.exports = {
         ` *◦ ᴍᴏᴅᴏ :* ${botMode}\n` +
         ` *◦ ᴘᴀɪꜱ & ᴅᴇᴠɪᴄᴇ :* ${country.name} ${country.emoji} (${device})\n` +
         ` *◦ ʀᴜɴᴛɪᴍᴇ :* ${runtime}\n` +
+        socialsLine +
         `> >ᴅʙ : ꜱqʟɪᴛᴇ (${databaseSizes.sqlite})\n\n` +
         `${READ_MORE_SEPARATOR}\n\n`;
 

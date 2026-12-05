@@ -1,6 +1,10 @@
 const { groupManage, Users } = require("../../../db");
 const { BOT_CONFIG, MSG } = require("../../../utils/config.json");
 const { milesToComas } = require("../../../utils/index");
+const { findRegisteredUser } = require("../../../utils/userLookup");
+const { addKarma, formatDuration, remainingJailMs } = require("../../../utils/jailStore");
+
+const KARMA_PERCENT = 10;
 
 module.exports = {
   tags: ["games"],
@@ -15,40 +19,63 @@ module.exports = {
       return m.reply("*Los minijuegos están desactivados en este grupo.*");
     }
 
-    const targetJid = m.quoted?.sender || m.mentionedJid?.[0];
-    if (!targetJid) {
+    const jailed = remainingJailMs(m.sender);
+    if (jailed > 0) {
+      return m.reply(
+        `*Estás en la cárcel y no puedes robar.*\nTe quedan ${formatDuration(jailed)} de condena.\nPuedes salir pagando con *.fianza*.`,
+      );
+    }
+
+    const requestedJid = m.quoted?.sender || m.mentionedJid?.[0];
+    if (!requestedJid) {
       return m.reply("*Menciona o responde al mensaje de la persona a quien quieres robar.*");
     }
-    if (targetJid === m.sender) {
+
+    const robberTarget = await findRegisteredUser(m.sender, Moody);
+    if (!robberTarget) {
+      return m.reply("*No estás registrado en mi base de datos.*");
+    }
+
+    const victimTarget = await findRegisteredUser(requestedJid, Moody);
+    if (!victimTarget) {
+      return m.reply("*Esa persona no está registrada en mi base de datos.*");
+    }
+    if (robberTarget.jid === victimTarget.jid) {
       return m.reply("*No puedes robarte a ti mismo.*");
     }
 
-    const robber = await Users.get(m.sender);
-    const target = await Users.get(targetJid);
-    if (!robber) {
-      return m.reply("*No estás registrado en mi base de datos.*");
-    }
-    if (!target) {
-      return m.reply("*Esa persona no está registrada en mi base de datos.*");
-    }
-
-    const targetBalance = Math.max(0, Number(target.balance) || 0);
+    const targetBalance = Math.max(0, Number(victimTarget.user.balance) || 0);
     if (targetBalance < 1) {
       return m.reply("*Esa persona es demasiado pobre para ser robada.*");
     }
 
     const percentage = Math.floor(Math.random() * 21) + 10;
     const amount = Math.max(1, Math.floor((targetBalance * percentage) / 100));
-    await Users.update(targetJid, { balance: targetBalance - amount });
-    await Users.update(m.sender, {
-      balance: (Number(robber.balance) || 0) + amount,
-    });
+    const robberBalance = (Number(robberTarget.user.balance) || 0) + amount;
+
+    await Users.update(victimTarget.jid, { balance: targetBalance - amount });
+    await Users.update(robberTarget.jid, { balance: robberBalance });
+
+    const karmaGanado = Math.max(1, Math.round((amount * KARMA_PERCENT) / 100));
+    let karmaTotal = null;
+    try {
+      karmaTotal = addKarma(m.sender, karmaGanado);
+    } catch (error) {
+      console.error("[ROB] No se pudo actualizar el karma:", error);
+    }
+
+    const karmaLine = karmaTotal === null
+      ? ""
+      : `\n*Karma ganado:* +${karmaGanado} (total ${karmaTotal})`;
 
     return Moody.sendMessage(
       m.chat,
       {
-        text: `*Robo realizado*\nLe robaste *${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(amount)}* ${BOT_CONFIG.MONEY_NAME} a *${await Moody.getName(targetJid)}*.\n\n*Tu saldo:* ${BOT_CONFIG.MONEY_SYMBOL}${milesToComas((Number(robber.balance) || 0) + amount)}`,
-        mentions: [targetJid],
+        text:
+          `*Robo realizado*\nLe robaste *${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(amount)}* ${BOT_CONFIG.MONEY_NAME} a *${await Moody.getName(victimTarget.jid)}*.\n\n` +
+          `*Tu saldo:* ${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(robberBalance)}` +
+          karmaLine,
+        mentions: [victimTarget.jid],
       },
       { quoted: m },
     );

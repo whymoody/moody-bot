@@ -45,6 +45,26 @@ RULE34_API_KEY=tu_api_key
 RULE34_USER_ID=tu_user_id
 ```
 
+## Canal para el reenvío del perfil
+
+`getprofile` puede mostrar el mensaje como reenviado de un canal. El canal debe existir y ser visible para la cuenta del bot; un JID inventado hace que WhatsApp ignore el reenvío y muestre el mensaje normal.
+
+1. Abre tu canal en WhatsApp y copia el código de invitación (`https://whatsapp.com/channel/<codigo>`).
+2. Configura el código o el JID real del canal.
+
+```env
+NEWSLETTER_INVITE=codigo_de_invitacion
+```
+
+Si prefieres el JID directo (`120363...@newsletter`), puedes obtenerlo una vez con `Moody.newsletterMetadata("invite", "<codigo>")` y guardarlo:
+
+```env
+NEWSLETTER_JID=120363000000000000@newsletter
+NEWSLETTER_NAME=Nombre del canal
+```
+
+Sin `NEWSLETTER_JID` ni `NEWSLETTER_INVITE`, el comando envía el perfil como mensaje normal (sin reenvío). El JID resuelto desde la invitación se guarda en memoria mientras el bot esté encendido.
+
 ## Viggle y Cloudflare R2
 
 1. Obtén una API key para [Viggle](https://viggle.ai/).
@@ -160,7 +180,7 @@ Exporta las cookies del sitio correspondiente desde un navegador donde hayas ini
 ```powershell
 New-Item -ItemType Directory -Force C:\moody | Out-Null
 cd C:\moody
-git clone https://github.com/darlyn1234/moody-bot.git
+git clone https://github.com/whymoody/moody-bot.git
 cd moody-bot
 npm install
 ```

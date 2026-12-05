@@ -5,6 +5,14 @@ const path = require("path");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
+const TIKTOK_COOKIES = "C:/moody/cookies/tiktok-cookies.txt";
+
+function cookiesArg() {
+  return fs.existsSync(TIKTOK_COOKIES)
+    ? `--cookies "${TIKTOK_COOKIES}"`
+    : "--cookies-from-browser chrome";
+}
+
 module.exports = {
   tags: ["download"],
   args: ["url"],
@@ -19,7 +27,7 @@ module.exports = {
     const jobDir = path.join(os.tmpdir(), `tt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     fs.mkdirSync(jobDir, { recursive: true });
 
-    const comandoInfo = `yt-dlp --dump-json --no-playlist "${url}"`;
+    const comandoInfo = `yt-dlp --impersonate chrome ${cookiesArg()} --dump-json --no-playlist "${url}"`;
 
     exec(comandoInfo, { timeout: 60000, maxBuffer: 1024 * 1024 * 10 }, async (errInfo, stdoutInfo, stderrInfo) => {
       let data = null;
@@ -42,6 +50,12 @@ module.exports = {
         } else {
           console.error("[TIKTOK INFO ERR]", stderrInfo || errInfo?.message);
           fs.rm(jobDir, { recursive: true, force: true }, () => {});
+          if (/log in|login|sign in|cookies|not comfortable/i.test(errorMsg)) {
+            return m.reply(
+              "TikTok pide iniciar sesión para ver este contenido.\n" +
+                `_Actualiza las cookies en:_ ${TIKTOK_COOKIES}`
+            );
+          }
           return m.reply("No se pudo obtener el video. Asegúrate de que el enlace sea público.");
         }
       }
@@ -79,7 +93,7 @@ module.exports = {
 
 async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
   const outputTemplate = path.join(jobDir, "tt_media_%(id)s_%(autonumber)s.%(ext)s").replace(/\\/g, "/");
-  const comandoDescarga = `yt-dlp "${url}" -o "${outputTemplate}" --no-playlist --retries 3 --fragment-retries 3`;
+  const comandoDescarga = `yt-dlp --impersonate chrome ${cookiesArg()} "${url}" -o "${outputTemplate}" --no-playlist --retries 3 --fragment-retries 3`;
 
   try {
     await new Promise((resolve, reject) => {
@@ -115,8 +129,7 @@ async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
 }
 
 async function ejecutarGalleryDl(url, jobDir, m, Moody, captionBase) {
-  const cookiesPath = "C:/moody/cookies/tiktok-cookies.txt";
-  const cookiesFlag = fs.existsSync(cookiesPath) ? `--cookies "${cookiesPath}"` : "";
+  const cookiesFlag = fs.existsSync(TIKTOK_COOKIES) ? `--cookies "${TIKTOK_COOKIES}"` : "";
 
   const comandoGallery = `gallery-dl ${cookiesFlag} -d "${jobDir.replace(/\\/g, "/")}" -o "directory=[]" -o "filename={num}.{extension}" "${url}"`;
 

@@ -1,8 +1,11 @@
+const PhoneValidator = require('./phonevalidator.js');
+const phoneValidator = new PhoneValidator();
+
 const countryCodeToTimezone = {
     '1809': 'America/Santo_Domingo',
     '1829': 'America/Santo_Domingo',
     '1849': 'America/Santo_Domingo',
-    '1': 'America/New_York',
+    '1': 'America/New_York',            // TODO: precisar por area code (US/CA)
     '91': 'Asia/Kolkata',
     '44': 'Europe/London',
     '81': 'Asia/Tokyo',
@@ -104,12 +107,18 @@ const countryCodeToTimezone = {
     '685': 'Pacific/Apia',
     '686': 'Pacific/Tarawa',
     '691': 'Pacific/Pohnpei',
-    '692': 'Pacific/Majuro',
+    '692': 'Pacific/Majuro'
 };
+
+// Precalcular códigos ordenados por longitud DESC (una sola vez)
+const SORTED_COUNTRY_CODES = Object.keys(countryCodeToTimezone)
+    .sort((a, b) => b.length - a.length);
 
 const regionNames = new Intl.DisplayNames(["es"], { type: "region" });
 
+// ✨ COMPLETADO: ahora cubre todas las zonas horarias del mapa principal
 const timezoneToISO = {
+    // América
     'America/Santo_Domingo': 'DO',
     'America/Mexico_City': 'MX',
     'America/Argentina/Buenos_Aires': 'AR',
@@ -118,18 +127,7 @@ const timezoneToISO = {
     'America/Lima': 'PE',
     'America/Caracas': 'VE',
     'America/Sao_Paulo': 'BR',
-    'Europe/Madrid': 'ES',
     'America/New_York': 'US',
-    'Europe/London': 'GB',
-    'Europe/Paris': 'FR',
-    'Europe/Berlin': 'DE',
-    'Europe/Rome': 'IT',
-    'Europe/Lisbon': 'PT',
-    'Asia/Tokyo': 'JP',
-    'Asia/Shanghai': 'CN',
-    'Asia/Seoul': 'KR',
-    'Asia/Kolkata': 'IN',
-    'Asia/Dubai': 'AE',
     'America/Guayaquil': 'EC',
     'America/Panama': 'PA',
     'America/Costa_Rica': 'CR',
@@ -138,105 +136,232 @@ const timezoneToISO = {
     'America/El_Salvador': 'SV',
     'America/Managua': 'NI',
     'America/Puerto_Rico': 'PR',
-    'America/Montevideo': 'UY'
+    'America/Montevideo': 'UY',
+
+    // Europa
+    'Europe/Madrid': 'ES',
+    'Europe/London': 'GB',
+    'Europe/Paris': 'FR',
+    'Europe/Berlin': 'DE',
+    'Europe/Rome': 'IT',
+    'Europe/Lisbon': 'PT',
+    'Europe/Moscow': 'RU',
+    'Europe/Helsinki': 'FI',
+    'Europe/Stockholm': 'SE',
+    'Europe/Oslo': 'NO',
+    'Europe/Copenhagen': 'DK',
+    'Europe/Amsterdam': 'NL',
+    'Europe/Brussels': 'BE',
+    'Europe/Zurich': 'CH',
+    'Europe/Vienna': 'AT',
+    'Europe/Budapest': 'HU',
+    'Europe/Warsaw': 'PL',
+    'Europe/Prague': 'CZ',
+    'Europe/Belgrade': 'RS',
+    'Europe/Zagreb': 'HR',
+    'Europe/Dublin': 'IE',
+    'Europe/Athens': 'GR',
+    'Europe/Bucharest': 'RO',
+    'Europe/Vilnius': 'LT',
+    'Europe/Riga': 'LV',
+    'Europe/Tallinn': 'EE',
+    'Europe/Istanbul': 'TR',
+
+    // Asia
+    'Asia/Tokyo': 'JP',
+    'Asia/Shanghai': 'CN',
+    'Asia/Seoul': 'KR',
+    'Asia/Kolkata': 'IN',
+    'Asia/Dubai': 'AE',
+    'Asia/Karachi': 'PK',
+    'Asia/Kuala_Lumpur': 'MY',
+    'Asia/Manila': 'PH',
+    'Asia/Bangkok': 'TH',
+    'Asia/Ho_Chi_Minh': 'VN',
+    'Asia/Jakarta': 'ID',
+    'Asia/Riyadh': 'SA',
+    'Asia/Bahrain': 'BH',
+    'Asia/Muscat': 'OM',
+    'Asia/Qatar': 'QA',
+    'Asia/Kuwait': 'KW',
+    'Asia/Tehran': 'IR',
+    'Asia/Kabul': 'AF',
+    'Asia/Dhaka': 'BD',
+    'Asia/Colombo': 'LK',
+    'Asia/Kathmandu': 'NP',
+    'Asia/Thimphu': 'BT',
+    'Asia/Yangon': 'MM',
+    'Asia/Vientiane': 'LA',
+    'Asia/Macau': 'MO',
+    'Asia/Hong_Kong': 'HK',
+    'Asia/Taipei': 'TW',
+    'Asia/Pyongyang': 'KP',
+    'Asia/Singapore': 'SG',
+
+    // África
+    'Africa/Cairo': 'EG',
+    'Africa/Johannesburg': 'ZA',
+    'Africa/Lagos': 'NG',
+    'Africa/Abidjan': 'CI',
+    'Africa/Nairobi': 'KE',
+    'Africa/Casablanca': 'MA',
+    'Africa/Tunis': 'TN',
+    'Africa/Algiers': 'DZ',
+    'Africa/Tripoli': 'LY',
+    'Africa/Banjul': 'GM',
+    'Africa/Dakar': 'SN',
+    'Africa/Accra': 'GH',
+    'Africa/Libreville': 'GA',
+    'Africa/Douala': 'CM',
+    'Africa/Bujumbura': 'BI',
+    'Africa/Kigali': 'RW',
+    'Africa/Harare': 'ZW',
+    'Africa/Windhoek': 'NA',
+    'Africa/Gaborone': 'BW',
+    'Africa/Mbabane': 'SZ',
+
+    // Oceanía / Atlántico
+    'Australia/Sydney': 'AU',
+    'Australia/Christmas': 'CX',
+    'Pacific/Auckland': 'NZ',
+    'Pacific/Tahiti': 'PF',
+    'Pacific/Noumea': 'NC',
+    'Pacific/Rarotonga': 'CK',
+    'Pacific/Fiji': 'FJ',
+    'Pacific/Apia': 'WS',
+    'Pacific/Tarawa': 'KI',
+    'Pacific/Pohnpei': 'FM',
+    'Pacific/Majuro': 'MH',
+    'Atlantic/Reykjavik': 'IS'
 };
 
-function getCountryInfo(identifier = "") {
+/**
+ * Resuelve un identifier (JID, número o LID) a dígitos de teléfono.
+ * Si es un @lid, intenta detectar si esconde un número real con PhoneValidator.
+ */
+function resolvePhoneDigits(identifier) {
     const raw = String(identifier ?? "");
     const user = raw.split("@")[0].split(":")[0];
-    const digits = user.replace(/\D/g, "");
 
-    const fallback = { name: "No disponible", emoji: "", number: digits || "-" };
-
-    
-    if (raw.endsWith("@lid")) return fallback;
-
-    if (!digits || digits.length < 8) return fallback;
-
-    
-    const sortedCodes = Object.keys(countryCodeToTimezone).sort((a, b) => b.length - a.length);
-    let timezone = null;
-
-    for (const code of sortedCodes) {
-        if (digits.startsWith(code)) {
-            timezone = countryCodeToTimezone[code];
-            break;
+    if (raw.endsWith("@lid")) {
+        const detection = phoneValidator.detectPhoneInLid(user);
+        if (detection.isPhone) {
+            return { digits: detection.phoneNumber, isRealLid: false };
         }
+        return { digits: null, isRealLid: true };
     }
 
-    if (!timezone) return fallback;
-
-    const isoCode = timezoneToISO[timezone] || "UN";
-    let emoji = "";
-
-    if (isoCode && isoCode !== "UN") {
-        emoji = String.fromCodePoint(
-            ...isoCode.toUpperCase().split("").map((c) => 127397 + c.charCodeAt(0))
-        );
-    }
-
-    return {
-        name: regionNames.of(isoCode) || "Desconocido",
-        emoji,
-        number: digits
-    };
+    const digits = user.replace(/\D/g, "");
+    return { digits, isRealLid: false };
 }
 
-function getTimeByJid(jid) {
+/**
+ * Busca la zona horaria por prefijo de país (el match más largo gana).
+ */
+function findTimezone(digits) {
+    if (!digits) return null;
+    for (const code of SORTED_COUNTRY_CODES) {
+        if (digits.startsWith(code)) return countryCodeToTimezone[code];
+    }
+    return null;
+}
+
+/**
+ * Devuelve { name, emoji, number } a partir de un JID / número / LID.
+ */
+function getCountryInfo(identifier = "") {
+    const { digits, isRealLid } = resolvePhoneDigits(identifier);
+
+    const fallback = {
+        name: "No disponible",
+        emoji: "",
+        number: isRealLid ? "-" : (digits || "-")
+    };
+
+    if (isRealLid) return fallback;
+    if (!digits || digits.length < 8) return fallback;
+
+    const timezone = findTimezone(digits);
+    if (!timezone) return fallback;
+
+    const isoCode = timezoneToISO[timezone];
+    if (!isoCode) {
+        return { name: "Desconocido", emoji: "", number: digits };
+    }
+
+    try {
+        const emoji = String.fromCodePoint(
+            ...isoCode.toUpperCase().split("").map((c) => 127397 + c.charCodeAt(0))
+        );
+        return {
+            name: regionNames.of(isoCode) || "Desconocido",
+            emoji,
+            number: digits
+        };
+    } catch {
+        return { name: "Desconocido", emoji: "", number: digits };
+    }
+}
+
+/**
+ * Devuelve la hora actual en la zona horaria del JID.
+ * @param {string} jid
+ * @param {string|null} fallbackTimezone - zona horaria a usar si no se puede resolver (default: null → error)
+ */
+function getTimeByJid(jid, fallbackTimezone = null) {
     try {
         const raw = String(jid ?? "");
-        const phoneNumber = raw.split('@')[0].replace(/[^0-9]/g, '');
-        if (!phoneNumber) throw new Error('Invalid JID');
+        const { digits, isRealLid } = resolvePhoneDigits(raw);
 
-        const sortedCodes = Object.keys(countryCodeToTimezone).sort((a, b) => b.length - a.length);
-        let timezone = 'America/Mexico_City';
-        const isLid = raw.endsWith('@lid');
+        if (isRealLid) {
+            return {
+                date: '', time: '', timezone: null, hora24: null,
+                error: 'LID sin país identificable'
+            };
+        }
 
-        if (!isLid) {
-            for (const code of sortedCodes) {
-                if (phoneNumber.startsWith(code)) {
-                    timezone = countryCodeToTimezone[code];
-                    break;
-                }
-            }
+        if (!digits) throw new Error('Invalid JID');
+
+        const timezone = findTimezone(digits) || fallbackTimezone;
+        if (!timezone) {
+            return {
+                date: '', time: '', timezone: null, hora24: null,
+                error: 'No se pudo determinar zona horaria'
+            };
         }
 
         const now = new Date();
 
-        const hora24String = now.toLocaleString("en-US", {
-            timeZone: timezone,
-            hour: "numeric",
-            hourCycle: "h23"
-        });
-        const hora24 = parseInt(hora24String, 10);
-
-        const dateOptions = {
-            timeZone: timezone,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit'
-        };
-        const timeOptions = {
-            timeZone: timezone,
-            hour12: true,
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZoneName: 'short'
-        };
+        const hora24 = parseInt(
+            now.toLocaleString("en-US", {
+                timeZone: timezone,
+                hour: "numeric",
+                hourCycle: "h23"
+            }),
+            10
+        );
 
         return {
-            date: now.toLocaleDateString('es-ES', dateOptions).replace(/\//g, '-'),
-            time: now.toLocaleTimeString('es-ES', timeOptions),
+            date: now.toLocaleDateString('es-ES', {
+                timeZone: timezone,
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).replace(/\//g, '-'),
+            time: now.toLocaleTimeString('es-ES', {
+                timeZone: timezone,
+                hour12: true,
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZoneName: 'short'
+            }),
             timezone,
             hora24
         };
     } catch (error) {
         return {
-            date: '',
-            time: '',
-            timezone: 'America/Mexico_City',
-            error: error.message,
-            hora24: 12
+            date: '', time: '', timezone: null, hora24: null,
+            error: error.message
         };
     }
 }

@@ -1,4 +1,4 @@
-const { Users } = require("../../../db");
+const { findRegisteredUser } = require("../../../utils/userLookup");
 const moderators = require("../../../db/moderators");
 const { BOT_CONFIG, owner: OWNERS } = require("../../../utils/config.json");
 const { getRankData } = require("../../../utils/rank");
@@ -19,7 +19,8 @@ module.exports = {
           ? m.mentionedJid[0]
           : m.sender;
 
-      const user = await Users.get(who);
+      const target = await findRegisteredUser(who, Moody);
+      const user = target?.user;
 
       if (!user) {
         return m.reply("Este usuario no está registrado en mi base de datos.");

@@ -10,7 +10,7 @@ module.exports = {
     let previousUpdatedAt = "";
     try {
       const response = await axios.get(
-        `https://api.github.com/repos/darlyn1234/moody-bot/commits?per_page=1`,
+        `https://api.github.com/repos/whymoody/moody-bot/commits?per_page=1`,
       );
       const extractdata = response.data[0];
       const {

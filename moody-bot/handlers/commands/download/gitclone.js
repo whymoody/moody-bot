@@ -11,7 +11,7 @@ module.exports = {
     const text = args.join(" ").trim();
     if (!text) {
       return m.reply(
-        "*🍟 Ingresa un enlace de GitHub.*\n*Ejemplo:* gitclone https://github.com/darlyn1234/moody-bot"
+        "*🍟 Ingresa un enlace de GitHub.*\n*Ejemplo:* gitclone https://github.com/whymoody/moody-bot"
       );
     }
 

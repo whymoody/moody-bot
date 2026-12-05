@@ -1,100 +1,99 @@
-
 const { Users } = require("../../../db");
-const { BOT_CONFIG, MSG, owner: OWNERS } = require("../../../utils/config.json");
+const { BOT_CONFIG, MSG } = require("../../../utils/config.json");
 const { milesToComas } = require("../../../utils/index");
+const { isOwner } = require("../../../utils/isOwner");
+const { findRegisteredUser, normalizeJid } = require("../../../utils/userLookup");
 
-function normalize(jid = "") {
-  return String(jid)
-    .split("@")[0]
-    .split(":")[0]
-    .replace(/\D/g, "");
-}
-
-function normalizeJid(jid = "") {
-  return String(jid).trim().replace(/:\d+@/, "@");
-}
-
-function isOwner(m) {
-  const callers = [
-    m.sender,
-    m.participant,
-    m.key?.participant,
-  ].filter(Boolean);
-
-  return callers.some((jid) =>
-    (OWNERS || []).some((owner) => normalize(owner) === normalize(jid))
-  );
-}
+const MAX_BALANCE = 1e12;
 
 module.exports = {
   tags: ["owner"],
   cmd: ["setbalance", "setbal"],
   args: ["@usuario", "cantidad"],
   help: ["setbalance"],
-  exec: async (m, Moody, { args = [] } = {}) => {
-    try {
-      if (!isOwner(m)) {
-        return m.reply("*Este comando solo puede utilizarlo el owner.*");
-      }
+  exec: async (m, Moody, { args = [], prefix = ".", cmd = "setbal" } = {}) => {
+    if (!(await isOwner(m, Moody))) {
+      return m.reply("*Este comando solo puede utilizarlo el owner.*");
+    }
+    if (!m.isGroup) return m.reply(MSG.groupMsg);
 
-      if (!m.isGroup) return m.reply(MSG.groupMsg);
-
-      const targetJid = normalizeJid(
-        m.mentionedJid?.[0] ||
-        m.quoted?.sender ||
-        m.quoted?.key?.participant
+    const targetJid = normalizeJid(
+      m.mentionedJid?.[0] ||
+      m.quoted?.sender ||
+      m.quoted?.key?.participant ||
+      ""
+    );
+    if (!targetJid) {
+      return m.reply(
+        `*Menciona al usuario o responde a su mensaje.*\n*Ejemplo:* ${prefix}${cmd} @usuario 50000`
       );
+    }
 
-      if (!targetJid) {
+    const amountText = args.filter((arg) => !arg.includes("@")).join("");
+    const amountMatch = amountText.match(/^([+-]?)(\d+)$/);
+    if (!amountMatch) {
+      return m.reply(
+        `*Ingresa una cantidad válida.*\n*Ejemplos:*\n` +
+        `${prefix}${cmd} @usuario 50000 (fijar)\n` +
+        `${prefix}${cmd} @usuario +500 (sumar)\n` +
+        `${prefix}${cmd} @usuario -500 (restar)`
+      );
+    }
+
+    const [, sign, digits] = amountMatch;
+    const amount = Number(digits);
+    if (!Number.isSafeInteger(amount) || amount > MAX_BALANCE) {
+      return m.reply("*La cantidad ingresada no es válida.*");
+    }
+
+    try {
+      const target = await findRegisteredUser(targetJid, Moody);
+      if (!target) {
+        return m.reply("*Ese usuario no está registrado en mi base de datos.*");
+      }
+
+      const current = Number(target.user.balance) || 0;
+      let balance = amount;
+      if (sign === "+") balance = current + amount;
+      if (sign === "-") balance = Math.max(0, current - amount);
+
+      if (balance > MAX_BALANCE) {
+        return m.reply("*El saldo resultante es demasiado alto.*");
+      }
+
+      await Users.update(target.jid, { balance });
+
+      const updated = await Users.get(target.jid);
+      if (!updated?.id || Number(updated.balance) !== balance) {
+        console.error("[SETBAL] La base no confirmó el cambio:", {
+          jid: target.jid,
+          esperado: balance,
+          obtenido: updated?.balance,
+        });
         return m.reply(
-          "*Menciona al usuario o responde a su mensaje.*"
+          "*No se pudo confirmar el cambio en la base de datos.*\n" +
+          "*Verifica que el usuario esté registrado y vuelve a intentarlo.*"
         );
       }
 
-      const amountText = args
-        .filter(arg => !arg.includes("@"))
-        .join("");
-
-      if (!/^\d+$/.test(amountText)) {
-        return m.reply(
-          "*Ingresa una cantidad válida.*\n\n*Ejemplo:* .setbalance @usuario 50000"
-        );
-      }
-
-      const amount = Number(amountText);
-
-      if (!Number.isSafeInteger(amount)) {
-        return m.reply("*La cantidad ingresada es demasiado grande.*");
-      }
-
-      const user = await Users.get(targetJid);
-
-      if (!user) {
-        return m.reply(
-          "*Ese usuario no está registrado en mi base de datos.*"
-        );
-      }
-
-      await Users.update(targetJid, {
-        balance: amount,
-      });
-
-      const name = await Moody.getName(targetJid);
+      const name = await Moody.getName(target.jid).catch(() => target.jid.split("@")[0]);
 
       return Moody.sendMessage(
         m.chat,
         {
           text:
-            `*SALDO MODIFICADO*\n\n` +
+            `*Saldo modificado*\n\n` +
             `*Usuario:* ${name}\n` +
-            `*Nuevo saldo:* ${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(amount)}\n\n` +
+            `*Saldo anterior:* ${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(current)}\n` +
+            `*Nuevo saldo:* ${BOT_CONFIG.MONEY_SYMBOL}${milesToComas(balance)}\n\n` +
             `El dinero guardado en el banco no fue modificado.`,
-          mentions: [targetJid],
+          mentions: [target.jid],
         },
         { quoted: m }
       );
     } catch (err) {
-      return m.reply(new Error(err).message);
+      console.error("[SETBAL]", err);
+      return m.reply(`*No se pudo modificar el saldo:* ${err.message}`);
     }
   },
 };

@@ -157,7 +157,137 @@ const config = require(_0x2d8e0a(0x1c4)),
         userDevicesCache: new NodeCache({ stdTTL: 0x0, checkperiod: 0x0 }),
         waWebSocketUrl: _0x39621e(0x151),
       });
+    const activeChatPresences = new Map();
+    let lastGlobalPresence = null;
+    const { loadSettings } = require("./utils/settingsManager");
+    const { applyFontStyle } = require("./utils/fontStyle");
+    const clearChatPresence = async (jid) => {
+      const state = activeChatPresences.get(jid);
+      if (!state) return;
+
+      clearTimeout(state.timer);
+      activeChatPresences.delete(jid);
+      try {
+        await _0x50cc0b.sendPresenceUpdate("paused", jid);
+      } catch (error) {
+        console.error("[PRESENCE] No se pudo pausar la presencia del chat:", error);
+      }
+    };
+    const applyChatPresence = async (jid, settings) => {
+      if (!jid || isJidStatusBroadcast(jid)) return;
+
+      settings = settings || loadSettings();
+      const mode = isJidGroup(jid)
+        ? settings.GC_PRESENCE
+        : settings.DM_PRESENCE;
+
+      if (mode === "typing" || mode === "recording") {
+        const currentState = activeChatPresences.get(jid);
+        if (currentState?.mode === mode) return;
+        if (currentState) clearTimeout(currentState.timer);
+
+        await _0x50cc0b.sendPresenceUpdate(
+          mode === "typing" ? "composing" : "recording",
+          jid,
+        );
+        const state = { mode, timer: null };
+        state.timer = setTimeout(() => {
+          if (activeChatPresences.get(jid) !== state) return;
+          activeChatPresences.delete(jid);
+          _0x50cc0b.sendPresenceUpdate("paused", jid).catch((error) => {
+            console.error("[PRESENCE] No se pudo pausar la presencia del chat:", error);
+          });
+        }, 10000);
+        state.timer.unref?.();
+        activeChatPresences.set(jid, state);
+        return;
+      }
+
+      if (mode === "off") {
+        await clearChatPresence(jid);
+        return;
+      }
+
+      if (mode === "online" || mode === "offline") {
+        const presence = mode === "online" ? "available" : "unavailable";
+        if (lastGlobalPresence === presence) return;
+        await _0x50cc0b.sendPresenceUpdate(presence);
+        lastGlobalPresence = presence;
+      }
+    };
+    const sendMessage = _0x50cc0b.sendMessage.bind(_0x50cc0b);
+    _0x50cc0b.sendMessage = async (jid, content, options) => {
+      let outgoingContent = content;
+      let settings;
+      try {
+        settings = loadSettings();
+      } catch (error) {
+        console.error("[SETTINGS] No se pudieron leer las preferencias salientes:", error);
+      }
+
+      if (settings) {
+        try {
+          await applyChatPresence(jid, settings);
+        } catch (error) {
+          console.error("[PRESENCE] No se pudo aplicar la presencia:", error);
+        }
+        try {
+          outgoingContent = applyFontStyle(content, settings.FONT_STYLE);
+        } catch (error) {
+          console.error("[SETFONT] No se pudo aplicar la fuente:", error);
+        }
+      }
+
+      try {
+        return await sendMessage(jid, outgoingContent, options);
+      } finally {
+        await clearChatPresence(jid);
+      }
+    };
+    const relayMessage = _0x50cc0b.relayMessage.bind(_0x50cc0b);
+    _0x50cc0b.relayMessage = async (jid, message, options) => {
+      let outgoingMessage = message;
+      try {
+        const settings = loadSettings();
+        outgoingMessage = applyFontStyle(message, settings.FONT_STYLE);
+      } catch (error) {
+        console.error("[SETFONT] No se pudo aplicar la fuente al mensaje:", error);
+      }
+      return relayMessage(jid, outgoingMessage, options);
+    };
     (global[_0x39621e(0x1b1)] = _0x50cc0b),
+      _0x50cc0b["ev"]["on"]("call", async (calls = []) => {
+        let mode;
+        try {
+          mode = require("./utils/settingsManager")
+            .loadSettings()
+            .ANTICALL?.toLowerCase();
+        } catch (error) {
+          console.error("[ANTICALL] No se pudo leer la configuración:", error);
+          return;
+        }
+
+        if (!["on", "decline", "block"].includes(mode)) return;
+
+        for (const call of calls) {
+          if (!call || call.status !== "offer" || call.isGroup) continue;
+          const callerJid = call.from || call.chatId;
+          if (!call.id || !callerJid) {
+            console.warn("[ANTICALL] Evento entrante sin ID o JID de llamada.");
+            continue;
+          }
+
+          try {
+            await _0x50cc0b.rejectCall(call.id, callerJid);
+            if (mode === "block") {
+              await _0x50cc0b.updateBlockStatus(callerJid, "block");
+            }
+            console.log(`[ANTICALL] Llamada rechazada; modo=${mode}.`);
+          } catch (error) {
+            console.error(`[ANTICALL] No se pudo procesar la llamada en modo ${mode}:`, error);
+          }
+        }
+      }),
       _0x50cc0b["ev"]["on"]("connection.update", async (_0x183d4c) => {
         const _0x5b7a5f = _0x39621e;
         _0x183d4c["qr"] &&
@@ -211,8 +341,16 @@ const config = require(_0x2d8e0a(0x1c4)),
         const _0x50ab7d = _0x39621e;
         try {
           if (!_0x2ab072[_0x50ab7d(0x193)]) return;
+          const selfCommandsEnabled = config.selfCommands !== false;
+          const envelopeType = _0x2ab072.type;
+          const { isOwnerMatch, resolveCandidates } = require("./utils/ownerIdentity");
+          const { remainingJailMs, formatDuration } = require("./utils/jailStore");
           for (const _0x1e1ded of _0x2ab072[_0x50ab7d(0x193)]) {
-            if (_0x1e1ded.key?.fromMe) continue;
+            if (_0x1e1ded.key?.fromMe) {
+              // Los envíos del propio socket llegan como "append"; solo se aceptan
+              // comandos escritos desde otro dispositivo de la misma cuenta.
+              if (!selfCommandsEnabled || envelopeType !== "notify") continue;
+            }
 
             const remoteJid = _0x1e1ded.key?.remoteJid;
             const isDirectMessage =
@@ -262,6 +400,11 @@ const config = require(_0x2d8e0a(0x1c4)),
             )
               return;
             const _0x4edd85 = _0x1e1ded["key"]["remoteJid"];
+            try {
+              await applyChatPresence(_0x4edd85);
+            } catch (error) {
+              console.error("[PRESENCE] No se pudo aplicar la presencia entrante:", error);
+            }
             let _0x43334c = (_0x50cc0b[_0x50ab7d(0x140)] = getContentType(
               _0x1e1ded[_0x50ab7d(0x176)],
             ));
@@ -317,44 +460,27 @@ const config = require(_0x2d8e0a(0x1c4)),
                                         ][_0x50ab7d(0x194)][_0x50ab7d(0x14b)],
                                       )["id"]
                                     : "") || "";
+            if (_0x43334c === "reactionMessage") {
+              await require("./handlers/commands/owner/stickerreact").handleReaction(
+                _0x50cc0b,
+                _0x1e1ded,
+              );
+              continue;
+            }
             if (_0x43334c === "protocolMessage") continue;
             let _0x4266a7 = isJidGroup(_0x1e1ded[_0x50ab7d(0x1c5)]),
               _0x3a5c5c = _0x1e1ded[_0x50ab7d(0x157)];
-            const _0x5a79f2 = [
-              _0x3a5c5c,
-              _0x1e1ded.senderPn,
-              _0x1e1ded.participantPn,
-              _0x1e1ded.key?.senderPn,
-              _0x1e1ded.key?.participantPn,
-              _0x1e1ded.key?.participant,
-              _0x1e1ded.key?.participantAlt,
-              _0x1e1ded.key?.remoteJidAlt,
-            ].filter(Boolean);
-            const _0x4bc1f9 = _0x5a79f2.find((jid) =>
-              String(jid).endsWith("@lid"),
+            const _0x5a79f2 = await resolveCandidates(
+              {
+                sender: _0x3a5c5c,
+                participant: _0x1e1ded.participant,
+                senderPn: _0x1e1ded.senderPn,
+                participantPn: _0x1e1ded.participantPn,
+                key: _0x1e1ded.key,
+              },
+              _0x50cc0b,
             );
-            if (
-              _0x4bc1f9 &&
-              _0x50cc0b.signalRepository?.lidMapping?.getPNForLID
-            ) {
-              try {
-                const _0x10ac67 =
-                  await _0x50cc0b.signalRepository.lidMapping.getPNForLID(
-                    _0x4bc1f9,
-                  );
-                if (_0x10ac67) _0x5a79f2.push(_0x10ac67);
-              } catch (_0x1d0d0f) {
-                console.warn(
-                  "[OWNER CHECK] No se pudo resolver el LID del remitente:",
-                  _0x1d0d0f.message,
-                );
-              }
-            }
-            const _0x253dc8 = _0x5a79f2
-              .map(jidNormalizedUser)
-              .some((jid) =>
-                config.owner.map(jidNormalizedUser).includes(jid),
-              );
+            const _0x253dc8 = isOwnerMatch(_0x5a79f2, config.owner);
             let _0x36f3a8 = (_0x50cc0b[_0x50ab7d(0x188)] =
               _0x1e1ded[_0x50ab7d(0x179)]);
             const _0x59df3f = jidNormalizedUser(
@@ -703,6 +829,21 @@ const config = require(_0x2d8e0a(0x1c4)),
                     }
                   }
                 }
+                const pluginTags = Array.isArray(_0x2885f9.tags) ? _0x2885f9.tags : [];
+                if (pluginTags.includes("games") && !_0x2885f9.allowJailed) {
+                  try {
+                    const jailLeft = remainingJailMs(_0x3a5c5c);
+                    if (jailLeft > 0) {
+                      _0x1e1ded["reply"](
+                        `*Estás en la cárcel.*\nTe quedan ${formatDuration(jailLeft)} de condena.\nPuedes salir pagando con *${_0x2b1ea1}fianza*.`,
+                      );
+                      continue;
+                    }
+                  } catch (jailError) {
+                    console.error("[JAIL] No se pudo comprobar la condena:", jailError);
+                  }
+                }
+
                 await _0x2885f9[_0x50ab7d(0x178)](_0x1e1ded, _0x50cc0b, {
                   body: _0x4dd336,
                   prefix: _0x2b1ea1,
