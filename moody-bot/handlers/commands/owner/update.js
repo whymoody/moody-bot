@@ -1,4 +1,5 @@
-const { execSync } = require("child_process");
+const path = require("path");
+const updateFromMain = require("../../../utils/updateFromMain");
 
 module.exports = {
   tags: ["owner"],
@@ -7,13 +8,17 @@ module.exports = {
   owner: true,
   exec: async (m, client, { body, msg, args }) => {
     try {
-      const output = execSync(`git pull origin main`);
+      const result = await updateFromMain(path.resolve(__dirname, "../../.."));
+      if (!result.updated) {
+        return m.reply("✅ El bot ya tiene los archivos actuales de main.");
+      }
+
       await m.reply(
-        output.toString().replace(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g, ""),
+        `✅ Se reemplazaron ${result.fileCount} archivos de main. Los archivos locales que no están en main se conservaron.`,
       );
     } catch (error) {
-      console.log(new Error(error).message);
-      m.reply(new Error(error).message);
+      console.error("[UPDATE ERROR]", error.message);
+      await m.reply(`❌ Error al actualizar:\n_${error.message}_`);
     }
   },
 };
