@@ -9,7 +9,7 @@ module.exports = {
     await m.reply("*Buscando actualizaciones*");
 
     // 🚀 Usamos exec (asíncrono) para no congelar el bot
-    exec("git pull origin master", async (error, stdout, stderr) => {
+    exec("git pull origin main", async (error, stdout, stderr) => {
       if (error) {
         console.error("[UPDATE ERROR]", error.message);
         return m.reply(`❌ Error al actualizar:\n_${error.message}_`);

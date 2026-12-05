@@ -7,7 +7,7 @@ module.exports = {
   owner: true,
   exec: async (m, client, { body, msg, args }) => {
     try {
-      const output = execSync(`git pull origin master`);
+      const output = execSync(`git pull origin main`);
       await m.reply(
         output.toString().replace(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g, ""),
       );
