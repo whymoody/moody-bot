@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node .",
-    "start:pm2": "pm2 startOrRestart ecosystem.config.cjs --only moody-bot"
+    "start:pm2": "pm2 startOrRestart ecosystem.config.cjs --only moody-bot",
+    "postinstall": "patch-package"
   },
   "repository": {
     "type": "git",
@@ -44,6 +45,7 @@
     "node-cache": "^5.1.2",
     "node-json-db": "^1.4.1",
     "node-webpmux": "^3.1.1",
+    "patch-package": "^8.0.1",
     "pino": "^7.6.1",
     "puppeteer": "^24.43.1",
     "qc-generator-whatsapp": "^2.0.2",

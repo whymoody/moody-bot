@@ -1,0 +1,44 @@
+diff --git a/node_modules/@whiskeysockets/baileys/lib/Socket/messages-send.js b/node_modules/@whiskeysockets/baileys/lib/Socket/messages-send.js
+index d61e064..1233c04 100644
+--- a/node_modules/@whiskeysockets/baileys/lib/Socket/messages-send.js
++++ b/node_modules/@whiskeysockets/baileys/lib/Socket/messages-send.js
+@@ -466,7 +466,7 @@ export const makeMessagesSocket = (config) => {
+             });
+         }
+         await authState.keys.transaction(async () => {
+-            const mediaType = getMediaType(message);
++            const mediaType = getMediaType(normalizeMessageContent(message) || {});
+             if (mediaType) {
+                 extraAttrs['mediatype'] = mediaType;
+             }
+@@ -773,6 +773,12 @@ export const makeMessagesSocket = (config) => {
+                 });
+                 logger.debug({ jid }, 'adding device identity');
+             }
++            if (isViewOnceMessage(message)) {
++                stanza.content.push({
++                    tag: 'meta',
++                    attrs: { view_once: 'true' }
++                });
++            }
+             if (!isNewsletter &&
+                 !isRetryResend &&
+                 reportingMessage?.messageContextInfo?.messageSecret &&
+@@ -882,6 +888,17 @@ export const makeMessagesSocket = (config) => {
+         }, meId);
+         return msgId;
+     };
++    const isViewOnceMessage = (message) => {
++        const content = message?.ephemeralMessage?.message || message;
++        const wrappedMessage = content?.viewOnceMessage ||
++            content?.viewOnceMessageV2 ||
++            content?.viewOnceMessageV2Extension;
++        const media = wrappedMessage?.message;
++        return Boolean(media?.imageMessage ||
++            media?.videoMessage ||
++            media?.ptvMessage ||
++            media?.audioMessage);
++    };
+     const getMessageType = (message) => {
+         const normalizedMessage = normalizeMessageContent(message);
+         if (!normalizedMessage)
