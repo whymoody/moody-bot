@@ -76,7 +76,7 @@ function formatDataSize(bytes) {
 }
 
 async function getDatabaseSizes() {
-  const databasePath = path.resolve(__dirname, "../../db/database.db");
+  const databasePath = require("../../utils/databasePath");
   const jsonDataDirectories = [
     path.resolve(__dirname, "../../handlers/commands/gacha/data"),
     path.resolve(__dirname, "../../handlers/commands/games/data"),

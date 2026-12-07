@@ -1,0 +1,11 @@
+.env
+.git
+.venv
+auth/
+node_modules/
+scraper_env/
+temp/
+__pycache__/
+db/database.db
+db/database.db-shm
+db/database.db-wal

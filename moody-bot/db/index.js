@@ -34,8 +34,7 @@ function _0x4cd9(_0x37e4ef, _0x3b285c) {
   }
 })(_0x33c4, 0x92030);
 const sqlite3 = require(_0x254ddb(0x201))[_0x254ddb(0x1f4)](),
-  path = require(_0x254ddb(0x215)),
-  dbPath = path[_0x254ddb(0x20a)](__dirname, _0x254ddb(0x200)),
+  dbPath = require("../utils/databasePath"),
   db = new sqlite3["Database"](dbPath, (_0x21a6ef) => {
     const _0x316071 = _0x254ddb;
     _0x21a6ef

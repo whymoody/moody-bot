@@ -110,12 +110,9 @@ module.exports = {
     exec: async (m, Moody, { prefix, cmd, args }) => {
         try {
             const who = m.quoted ? m.quoted.sender : m.mentionedJid?.[0] || m.sender;
-            const target = await findRegisteredUser(who, Moody);
-            const user = target?.user;
 
-            if (!user) {
-                return m.reply("Este usuario no está registrado en mi base de datos.");
-            }
+            const target = await findRegisteredUser(who, Moody);
+            const user = target?.user || {};
 
             const phoneJid = await resolvePhoneJid(who, m, Moody);
             const contactJids = [
