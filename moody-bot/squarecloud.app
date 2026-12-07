@@ -1,0 +1,2 @@
+RUNTIME=docker
+MEMORY=2048

@@ -1,6 +1,7 @@
 .env
 .git
 .venv
+venv/
 auth/
 node_modules/
 scraper_env/

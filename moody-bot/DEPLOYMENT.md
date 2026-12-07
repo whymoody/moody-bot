@@ -19,4 +19,8 @@ Compose conserva las credenciales de WhatsApp en el volumen `moody-whatsapp-auth
 
 Para conservar los volúmenes al detener el servicio, usa `docker compose down`. No uses `docker compose down -v` si quieres conservar la sesión y la base de datos.
 
-Si necesitas migrar datos existentes, copia `auth/main` al volumen `whatsapp-auth` y `db/database.db` al volumen `sqlite-data` antes del primer arranque; evita sobrescribir un volumen que ya tenga datos.
+Los comandos de migración anteriores usan los volúmenes `moody-whatsapp-auth` y `moody-sqlite-data`; no sobrescriben los datos que ya existan en ellos.
+
+## Square Cloud
+
+Square Cloud usa `RUNTIME=docker` y construye la imagen desde el `Dockerfile`. Python, FFmpeg, las dependencias de `requirements.txt` y el navegador de Scrapling se instalan durante la construcción. `start.sh` solo inicia las dos APIs locales y el bot Node.js; las APIs escuchan en `127.0.0.1` en los puertos `8008` y `8010`.
