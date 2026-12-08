@@ -5,12 +5,14 @@ const path = require("path");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
-const TIKTOK_COOKIES = "C:/moody/cookies/tiktok-cookies.txt";
+const TIKTOK_COOKIES =
+  process.env.TIKTOK_COOKIES_PATH ||
+  path.join(__dirname, "../../../cookies/tiktok-cookies.txt");
 
 function cookiesArg() {
   return fs.existsSync(TIKTOK_COOKIES)
     ? `--cookies "${TIKTOK_COOKIES}"`
-    : "--cookies-from-browser chrome";
+    : "";
 }
 
 module.exports = {
@@ -129,7 +131,7 @@ async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
 }
 
 async function ejecutarGalleryDl(url, jobDir, m, Moody, captionBase) {
-  const cookiesFlag = fs.existsSync(TIKTOK_COOKIES) ? `--cookies "${TIKTOK_COOKIES}"` : "";
+  const cookiesFlag = cookiesArg();
 
   const comandoGallery = `gallery-dl ${cookiesFlag} -d "${jobDir.replace(/\\/g, "/")}" -o "directory=[]" -o "filename={num}.{extension}" "${url}"`;
 
