@@ -30,7 +30,7 @@ module.exports = {
 
     await m.reply(
       APIFY_TOKEN
-        ? "*Obteniendo y descargando desde Apify...*"
+        ? "*Obteniendo y descargando...*"
         : "*Obteniendo información y descargando...*",
     );
 
