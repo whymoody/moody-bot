@@ -1,4 +1,3 @@
-const ytdl = require("@distube/ytdl-core");
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
@@ -6,16 +5,60 @@ const { pipeline } = require("stream/promises");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
-let youtubeAgent;
+let ytdlModulePromise;
+let youtubeClient;
+let youtubeCookiesLoaded = false;
 let cookiesWarningShown = false;
 
-function getYoutubeAgent() {
-  if (youtubeAgent) return youtubeAgent;
+function loadYtdlModule() {
+  if (!ytdlModulePromise) ytdlModulePromise = import("@distube/ytdl-core");
+  return ytdlModulePromise;
+}
 
+function cookiesToNetscape(cookies) {
+  const now = Date.now() / 1000;
+  const lines = cookies
+    .filter((cookie) => {
+      if (
+        !cookie ||
+        typeof cookie.name !== "string" ||
+        typeof cookie.value !== "string" ||
+        typeof cookie.domain !== "string"
+      ) {
+        return false;
+      }
+
+      const domain = cookie.domain.replace(/^\./, "").toLowerCase();
+      if (domain !== "youtube.com" && !domain.endsWith(".youtube.com")) {
+        return false;
+      }
+
+      const expires = Number(cookie.expirationDate);
+      return !Number.isFinite(expires) || expires <= 0 || expires > now;
+    })
+    .map((cookie) => {
+      const domain = cookie.domain.toLowerCase();
+      const expires = Number(cookie.expirationDate);
+      const expiration = Number.isFinite(expires) ? Math.floor(expires) : 0;
+      const httpOnlyDomain = cookie.httpOnly ? `#HttpOnly_${domain}` : domain;
+      const includeSubdomains = cookie.hostOnly === true ? "FALSE" : "TRUE";
+      const secure = cookie.secure ? "TRUE" : "FALSE";
+
+      return `${httpOnlyDomain}\t${includeSubdomains}\t${cookie.path || "/"}\t${secure}\t${expiration}\t${cookie.name}\t${cookie.value}`;
+    });
+
+  if (lines.length === 0) {
+    throw new Error("[YOUTUBE] The cookies JSON contains no usable youtube.com cookies.");
+  }
+
+  return lines.join("\n");
+}
+
+function readYoutubeCookie() {
   const cookiesPath = process.env.YOUTUBE_COOKIES_PATH || "/storage/youtube-cookies.json";
   let cookiesData;
   try {
-    cookiesData = fs.readFileSync(cookiesPath, "utf8");
+    cookiesData = fs.readFileSync(cookiesPath, "utf8").trim();
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     if (!cookiesWarningShown) {
@@ -25,23 +68,44 @@ function getYoutubeAgent() {
     return undefined;
   }
 
-  let cookies;
+  if (!cookiesData) {
+    throw new Error("[YOUTUBE] The cookies file is empty.");
+  }
+
+  let parsedCookies;
   try {
-    cookies = JSON.parse(cookiesData);
+    parsedCookies = JSON.parse(cookiesData);
   } catch (error) {
-    throw new Error(`[YOUTUBE] Cookies file must contain valid JSON: ${error.message}`);
+    if (/^[\[{]/.test(cookiesData)) {
+      throw new Error("[YOUTUBE] Cookies file must contain valid JSON.");
+    }
+    return cookiesData;
   }
 
-  if (!Array.isArray(cookies)) {
-    throw new Error("[YOUTUBE] Cookies file must contain a JSON array.");
+  if (typeof parsedCookies === "string") return parsedCookies.trim();
+  if (!Array.isArray(parsedCookies)) {
+    throw new Error("[YOUTUBE] Cookies JSON must be an array of cookie objects.");
   }
 
-  youtubeAgent = ytdl.createAgent(cookies);
-  console.log("[YOUTUBE] YouTube cookies loaded.");
-  return youtubeAgent;
+  return cookiesToNetscape(parsedCookies);
 }
 
-function chooseVideoFormat(formats) {
+async function getYoutubeClient(ytdl) {
+  if (!youtubeClient) youtubeClient = new ytdl.Ytdl();
+
+  if (!youtubeCookiesLoaded) {
+    const cookie = readYoutubeCookie();
+    if (cookie) {
+      youtubeClient.setCookie(cookie);
+      youtubeCookiesLoaded = true;
+      console.log("[YOUTUBE] YouTube cookies loaded.");
+    }
+  }
+
+  return youtubeClient;
+}
+
+function chooseVideoFormat(formats, ytdl) {
   const mp4Formats = formats.filter(
     (format) => format.container === "mp4" && format.hasAudio && format.hasVideo
   );
@@ -51,7 +115,7 @@ function chooseVideoFormat(formats) {
   const candidates = formatsUnder720p.length ? formatsUnder720p : mp4Formats;
 
   return candidates.length
-    ? ytdl.chooseFormat(candidates, { quality: "highest" })
+    ? ytdl.chooseFormat(candidates, { quality: ytdl.Quality.Highest })
     : null;
 }
 
@@ -81,18 +145,25 @@ module.exports = {
   cmd: ["ytdl", "yt", "youtube", "yutu"],
   help: ["youtube"],
   exec: async (m, Moody, { args }) => {
-    const url = args.find((arg) => ytdl.validateURL(arg));
+    let ytdl;
+    try {
+      ytdl = await loadYtdlModule();
+    } catch (error) {
+      console.error("[YOUTUBE DL]", error);
+      return m.reply("No se pudo cargar el descargador de YouTube.");
+    }
+
+    const url = args.find((arg) => ytdl.parseVideoId(arg));
     if (!url) return m.reply("*∙ Ingresa un enlace válido de YouTube.*");
 
     await m.reply("*Obteniendo información del video...*");
 
     let jobDir;
     try {
-      const agent = getYoutubeAgent();
-      const agentOptions = agent ? { agent } : {};
-      const info = await ytdl.getInfo(url, agentOptions);
+      const client = await getYoutubeClient(ytdl);
+      const info = await client.getInfo(url);
       const details = info.videoDetails;
-      const format = chooseVideoFormat(info.formats);
+      const format = chooseVideoFormat(info.formats, ytdl);
 
       if (!format) {
         return m.reply("No se encontró un formato MP4 descargable para este video.");
@@ -118,7 +189,7 @@ module.exports = {
 
       jobDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "yt-"));
       const filePath = path.join(jobDir, fileName);
-      const downloadStream = ytdl.downloadFromInfo(info, { format, ...agentOptions });
+      const downloadStream = client.download(info, { format });
       const timeout = setTimeout(
         () => downloadStream.destroy(new Error("Se agotó el tiempo de descarga")),
         600000
