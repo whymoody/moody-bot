@@ -26,6 +26,10 @@ const EXTENSION_MIMETYPES = {
   ".webm": "video/webm",
   ".mkv": "video/x-matroska",
 };
+const INSTAGRAM_DOCUMENT_ID = "9510064595728286";
+const INSTAGRAM_COOKIES_PATH =
+  process.env.INSTAGRAM_COOKIES_PATH ||
+  path.join(__dirname, "../../../storage/cookies/instagram-cookies.txt");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -36,6 +40,124 @@ function isInstagramUrl(value) {
   } catch {
     return false;
   }
+}
+
+function getInstagramCookieHeader() {
+  if (!fs.existsSync(INSTAGRAM_COOKIES_PATH)) return "";
+
+  const contents = fs.readFileSync(INSTAGRAM_COOKIES_PATH, "utf8");
+  const cookies = new Map();
+  const supportedCookies = new Set([
+    "sessionid",
+    "csrftoken",
+    "ds_user_id",
+    "mid",
+    "ig_did",
+    "rur",
+  ]);
+
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const netscapeLine = line.startsWith("#HttpOnly_")
+      ? line.slice("#HttpOnly_".length)
+      : line;
+    const fields = netscapeLine.split("\t");
+
+    if (fields.length >= 7) {
+      const domain = fields[0].replace(/^\./, "").toLowerCase();
+      const name = fields[5];
+      if (
+        (domain === "instagram.com" || domain.endsWith(".instagram.com")) &&
+        supportedCookies.has(name)
+      ) {
+        cookies.set(name, fields[6]);
+      }
+      continue;
+    }
+
+    if (line.startsWith("#")) continue;
+    for (const pair of line.split(";")) {
+      const separator = pair.indexOf("=");
+      if (separator < 1) continue;
+      const name = pair.slice(0, separator).trim();
+      const value = pair.slice(separator + 1).trim();
+      if (supportedCookies.has(name) && value) cookies.set(name, value);
+    }
+  }
+
+  if (!cookies.has("sessionid") || !cookies.has("csrftoken")) {
+    throw new Error(
+      "El archivo de cookies de Instagram debe incluir sessionid y csrftoken.",
+    );
+  }
+
+  return Array.from(cookies, ([name, value]) => `${name}=${value}`).join("; ");
+}
+
+function getInstagramShortcode(url) {
+  const match = new URL(url).pathname.match(/\/(?:p|reel|reels|tv)\/([^/]+)/i);
+  return match?.[1];
+}
+
+async function getInstagramMedia(url, cookieHeader) {
+  if (!cookieHeader) return instagramGetUrl(url);
+
+  const shortcode = getInstagramShortcode(url);
+  if (!shortcode) {
+    throw new Error("El enlace de Instagram no contiene un código de publicación válido.");
+  }
+
+  const csrfToken = cookieHeader.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
+  const body = new URLSearchParams({
+    variables: JSON.stringify({
+      shortcode,
+      fetch_tagged_user_count: null,
+      hoisted_comment_id: null,
+      hoisted_reply_id: null,
+    }),
+    doc_id: INSTAGRAM_DOCUMENT_ID,
+  });
+  const response = await axios.post(
+    "https://www.instagram.com/graphql/query",
+    body.toString(),
+    {
+      timeout: 30000,
+      headers: {
+        Cookie: cookieHeader,
+        "X-CSRFToken": csrfToken,
+        "X-IG-App-ID": "936619743392459",
+        "Content-Type": "application/x-www-form-urlencoded",
+        Referer: `https://www.instagram.com/p/${shortcode}/`,
+      },
+    },
+  );
+  const post = response.data?.data?.xdt_shortcode_media;
+  if (!post) {
+    throw new Error("Instagram no devolvió el contenido para esta sesión.");
+  }
+
+  const media = post.__typename === "XDTGraphSidecar"
+    ? post.edge_sidecar_to_children?.edges?.map(({ node }) => node) || []
+    : [post];
+  const mediaDetails = media.map((item) => ({
+    type: item.is_video ? "video" : "image",
+    url: item.is_video ? item.video_url : item.display_url,
+  }));
+  const urlList = mediaDetails
+    .map(({ url: mediaUrl }) => mediaUrl)
+    .filter((mediaUrl) => typeof mediaUrl === "string");
+
+  if (urlList.length === 0) {
+    throw new Error("Instagram no devolvió archivos multimedia para esta publicación.");
+  }
+
+  return {
+    url_list: urlList,
+    media_details: mediaDetails,
+    post_info: { owner_username: post.owner?.username },
+  };
 }
 
 function getMediaDetails(data, index) {
@@ -103,7 +225,8 @@ module.exports = {
     fs.mkdirSync(jobDir, { recursive: true });
 
     try {
-      const data = await instagramGetUrl(url);
+      const cookieHeader = getInstagramCookieHeader();
+      const data = await getInstagramMedia(url, cookieHeader);
       const mediaUrls = Array.isArray(data?.url_list)
         ? data.url_list.filter((mediaUrl) => typeof mediaUrl === "string")
         : [];
@@ -170,11 +293,11 @@ module.exports = {
         if (index < mediaUrls.length - 1) await sleep(1500);
       }
     } catch (error) {
-      console.error("[INSTAGRAM DOWNLOAD]", error);
+      console.error("[INSTAGRAM DOWNLOAD]", error.message);
       await sock.sendMessage(
         jid,
         {
-          text: "No se pudo descargar el contenido. Verifica que la publicación sea pública y vuelve a intentarlo.",
+          text: "No se pudo descargar. Verifica el enlace; si la publicación es privada, la sesión configurada debe tener acceso.",
         },
         { quoted: m },
       );
