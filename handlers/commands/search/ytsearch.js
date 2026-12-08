@@ -1,11 +1,8 @@
 const { BOT_CONFIG, owner: OWNERS } = require("../../../utils/config.json");
 const { default: axios } = require("axios");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
+const yts = require("yt-search");
 const { ConvertMiles } = require("../../../utils/index");
 const settings = require("../../../db/settings");
-
-const execFileAsync = promisify(execFile);
 
 const RESULT_LIMIT = 5;
 const FORMAT_KEY = "ytsearch_format";
@@ -41,28 +38,16 @@ function formatDuration(seconds) {
 }
 
 function getVideoLink(entry) {
-  if (entry.webpage_url) return entry.webpage_url;
   if (entry.url && /^https?:\/\//i.test(entry.url)) return entry.url;
-  return `https://www.youtube.com/watch?v=${entry.id}`;
+  const videoId = entry.videoId || entry.id;
+  return videoId ? `https://www.youtube.com/watch?v=${videoId}` : "";
 }
 
 function isVideo(entry) {
+  if (!entry.videoId && !entry.id) return false;
   return /^https:\/\/(?:[a-z0-9-]+\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)/i.test(
     getVideoLink(entry),
   );
-}
-
-function parseEntries(stdout) {
-  const entries = [];
-  for (const line of String(stdout).split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{")) continue;
-    try {
-      const entry = JSON.parse(trimmed);
-      if (entry && entry.id && entry.title) entries.push(entry);
-    } catch {}
-  }
-  return entries;
 }
 
 function buildResultDetails({ index, entry, channel, duration, views }) {
@@ -79,13 +64,17 @@ function buildFooter(prefix) {
 }
 
 function getThumbnail(entry) {
+  if (typeof entry.thumbnail === "string" && /^https?:\/\//i.test(entry.thumbnail)) {
+    return entry.thumbnail;
+  }
   const thumbnails = Array.isArray(entry.thumbnails) ? entry.thumbnails : [];
   const fromList = [...thumbnails].reverse().find((thumb) => thumb?.url)?.url;
   if (fromList) {
     const plain = fromList.split("?")[0].replace(/\.webp$/i, ".jpg");
     if (plain.endsWith(".jpg")) return plain;
   }
-  return `https://i.ytimg.com/vi/${entry.id}/hqdefault.jpg`;
+  const videoId = entry.videoId || entry.id;
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
 
 async function getSavedFormat(m) {
@@ -116,14 +105,13 @@ async function sendResultPreview(m, Moody, { prefix, result, isLast }) {
       responseType: "arraybuffer",
       timeout: 15000,
     });
-    
-    
     const buffer = Buffer.from(response.data);
-
-    
+    const mimetype = String(response.headers["content-type"] || "image/jpeg")
+      .split(";")[0]
+      .toLowerCase();
     return await Moody.sendMessage(m.chat, {
       image: buffer,
-      mimetype: "image/jpeg",
+      mimetype,
       caption,
     }, { quoted: m });
 
@@ -178,37 +166,28 @@ async function searchYouTube(m, Moody, { prefix, cmd, args }) {
 }
 
 async function searchAndSend(m, Moody, { prefix, query, format }) {
-  let stdout;
+  let entries;
   try {
-    ({ stdout } = await execFileAsync(
-      "yt-dlp",
-      [
-        `ytsearch${RESULT_LIMIT * 2}:${query}`,
-        "--flat-playlist",
-        "--dump-json",
-        "--no-warnings",
-        "--ignore-errors",
-        "--socket-timeout",
-        "15",
-      ],
-      { timeout: 60000, maxBuffer: 20 * 1024 * 1024 },
-    ));
+    const result = await yts(query);
+    entries = Array.isArray(result?.videos)
+      ? result.videos.filter(isVideo).slice(0, RESULT_LIMIT)
+      : [];
   } catch (error) {
-    if (error.code === "ENOENT") {
-      return m.reply("*yt-dlp no está instalado en el servidor. Instálalo con:*\n`pip install -U yt-dlp`");
-    }
+    console.error("[YOUTUBE SEARCH]", error?.message || error);
     return m.reply("*No pude buscar en YouTube ahora. Inténtalo de nuevo más tarde.*");
   }
 
-  const entries = parseEntries(stdout).filter(isVideo).slice(0, RESULT_LIMIT);
   if (!entries.length) {
     return m.reply(`*No encontré videos para:* ${query}`);
   }
 
   const results = entries.map((entry, index) => {
-    const channel = entry.channel || entry.uploader || "Desconocido";
-    const duration = entry.duration_string || formatDuration(entry.duration);
-    const views = ConvertMiles(entry.view_count || 0);
+    const channel = entry.author?.name || "Desconocido";
+    const duration =
+      entry.timestamp ||
+      entry.duration?.timestamp ||
+      formatDuration(Number(entry.seconds || entry.duration?.seconds));
+    const views = ConvertMiles(entry.views || 0);
     return { index, entry, channel, duration, views };
   });
 
