@@ -26,6 +26,6 @@ Los comandos de migración anteriores usan los volúmenes `moody-whatsapp-auth` 
 
 ## Square Cloud
 
-La imagen Docker instala Python, FFmpeg, las dependencias de `requirements.txt` y el navegador de Scrapling durante la construcción. `start.sh` inicia las dos APIs locales y el bot Node.js; las APIs escuchan en `127.0.0.1` en los puertos `8008` y `8010`. `npm ci` hace una instalación limpia usando `package-lock.json`; no borres ese lockfile mientras el `Dockerfile` lo requiera.
+La imagen Docker instala Python, FFmpeg, `yt-dlp`, `gallery-dl`, las demás dependencias de `requirements.txt` y el navegador de Scrapling durante la construcción. `start.sh` añade `/app/venv/bin` al `PATH` antes de iniciar Node.js, además de iniciar las dos APIs locales en `127.0.0.1` en los puertos `8008` y `8010`. Las cookies se leen de `/storage/cookies.txt` y `/storage/instagram-cookies.txt` por defecto; puedes cambiar ambas rutas con variables de entorno. `npm ci` hace una instalación limpia usando `package-lock.json`; no borres ese lockfile mientras el `Dockerfile` lo requiera.
 
 La configuración incluida declara `RUNTIME=docker`, pero la documentación de Square Cloud consultada no enumera `docker` como runtime admitido. Confirma el soporte de Docker con la plataforma antes de desplegar; mover los archivos a la raíz no resuelve esa incompatibilidad.

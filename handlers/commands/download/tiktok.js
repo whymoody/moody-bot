@@ -7,7 +7,7 @@ const { BOT_CONFIG } = require("../../../utils/config.json");
 
 const TIKTOK_COOKIES =
   process.env.TIKTOK_COOKIES_PATH ||
-  path.join(__dirname, "../../../cookies/tiktok-cookies.txt");
+  "/storage/cookies.txt";
 
 function cookiesArg() {
   return fs.existsSync(TIKTOK_COOKIES)

@@ -4,7 +4,7 @@ const path = require("path");
 
 const INSTAGRAM_COOKIES =
   process.env.INSTAGRAM_COOKIES_PATH ||
-  path.join(__dirname, "../../../cookies/instagram-cookies.txt");
+  "/storage/instagram-cookies.txt";
 
 function cookiesArg() {
   return fs.existsSync(INSTAGRAM_COOKIES)
