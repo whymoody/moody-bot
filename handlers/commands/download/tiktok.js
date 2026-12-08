@@ -5,9 +5,10 @@ const path = require("path");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
-const TIKTOK_COOKIES =
+const TIKTOK_COOKIES = path.resolve(
   process.env.TIKTOK_COOKIES_PATH ||
-  "/storage/cookies/tiktok-cookies.txt";
+    path.join(__dirname, "../../../storage/cookies/tiktok-cookies.txt"),
+);
 
 function cookiesArg() {
   return fs.existsSync(TIKTOK_COOKIES)

@@ -144,9 +144,9 @@ module.exports = {
 };
 
 function rutaCookiesPinterest() {
-  return (
+  return path.resolve(
     process.env.PINTEREST_COOKIES_PATH ||
-    "/storage/cookies/pinterest-cookies.txt"
+      path.join(__dirname, "../../../storage/cookies/pinterest-cookies.txt"),
   );
 }
 

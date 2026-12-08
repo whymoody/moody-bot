@@ -2,9 +2,10 @@ const { exec } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const INSTAGRAM_COOKIES =
+const INSTAGRAM_COOKIES = path.resolve(
   process.env.INSTAGRAM_COOKIES_PATH ||
-  "/storage/cookies/instagram-cookies.txt";
+    path.join(__dirname, "../../../storage/cookies/instagram-cookies.txt"),
+);
 
 function cookiesArg() {
   return fs.existsSync(INSTAGRAM_COOKIES)
