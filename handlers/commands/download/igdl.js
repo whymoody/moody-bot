@@ -31,6 +31,7 @@ const INSTAGRAM_COOKIES_PATH =
   process.env.INSTAGRAM_COOKIES_PATH ||
   path.join(__dirname, "../../../storage/cookies/instagram-cookies.txt");
 const HIKERAPI_API_KEY = process.env.HIKERAPI_API_KEY;
+const APIFY_TOKEN = process.env.APIFY_TOKEN;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -199,6 +200,68 @@ async function getHikerApiMedia(url) {
   };
 }
 
+function getApifyMediaItem(item) {
+  if (Array.isArray(item.slides) && item.slides.length > 0) {
+    return item.slides
+      .map((slide) => {
+        const isVideo =
+          slide.type === "video" ||
+          Boolean(slide.videoUrl || slide.sourceVideoUrl);
+        const mediaUrl = isVideo
+          ? slide.videoUrl || slide.sourceVideoUrl
+          : slide.imageUrl || slide.sourceImageUrl;
+
+        return mediaUrl
+          ? { type: isVideo ? "video" : "image", url: mediaUrl }
+          : null;
+      })
+      .filter(Boolean);
+  }
+
+  const isVideo =
+    ["reel", "video", "igtv"].includes(item.postType) ||
+    Boolean(item.videoUrl || item.sourceVideoUrl);
+  const mediaUrl = isVideo
+    ? item.videoUrl || item.sourceVideoUrl
+    : item.coverUrl || item.sourceCoverUrl;
+
+  return mediaUrl ? [{ type: isVideo ? "video" : "image", url: mediaUrl }] : [];
+}
+
+async function getApifyMedia(url) {
+  const response = await axios.post(
+    "https://api.apify.com/v2/acts/memo23~instagram-video-downloader/run-sync-get-dataset-items",
+    {
+      posts: [url],
+      maxItems: 1,
+      storeFiles: false,
+    },
+    {
+      headers: { Authorization: `Bearer ${APIFY_TOKEN}` },
+      params: { timeout: 180, format: "json" },
+      timeout: 190000,
+    },
+  );
+  const post = Array.isArray(response.data) ? response.data[0] : null;
+  if (!post) {
+    throw new Error("Apify no devolvió resultados para esta publicación.");
+  }
+  if (post.error) {
+    throw new Error(post.message || `El actor de Apify reportó: ${post.error}`);
+  }
+
+  const mediaDetails = getApifyMediaItem(post);
+  if (mediaDetails.length === 0) {
+    throw new Error("Apify no devolvió enlaces multimedia compatibles.");
+  }
+
+  return {
+    url_list: mediaDetails.map(({ url: mediaUrl }) => mediaUrl),
+    media_details: mediaDetails,
+    post_info: { owner_username: post.username || post.ownerUsername },
+  };
+}
+
 function getMediaDetails(data, index) {
   return Array.isArray(data.media_details)
     ? data.media_details[index] || {}
@@ -264,9 +327,42 @@ module.exports = {
     fs.mkdirSync(jobDir, { recursive: true });
 
     try {
-      const data = HIKERAPI_API_KEY
-        ? await getHikerApiMedia(url)
-        : await getInstagramMedia(url, getInstagramCookieHeader());
+      let data;
+      if (APIFY_TOKEN) {
+        data = await getApifyMedia(url);
+      } else if (HIKERAPI_API_KEY) {
+        try {
+          data = await getHikerApiMedia(url);
+        } catch (error) {
+          if (error.response?.status !== 402) throw error;
+
+          await sock.sendMessage(
+            jid,
+            {
+              text: "HikerAPI respondió HTTP 402 (cuota agotada o saldo requerido). Intentaré el extractor local.",
+            },
+            { quoted: m },
+          );
+          try {
+            data = await getInstagramMedia(url, getInstagramCookieHeader());
+          } catch (fallbackError) {
+            console.error(
+              "[INSTAGRAM LOCAL FALLBACK]",
+              fallbackError.message,
+            );
+            return sock.sendMessage(
+              jid,
+              {
+                text: "HikerAPI requiere revisar saldo o cuota y también falló el extractor local. Añade saldo/renueva la cuota en HikerAPI o quita HIKERAPI_API_KEY para dejar de usarlo.",
+              },
+              { quoted: m },
+            );
+          }
+        }
+      } else {
+        data = await getInstagramMedia(url, getInstagramCookieHeader());
+      }
+
       const mediaUrls = Array.isArray(data?.url_list)
         ? data.url_list.filter((mediaUrl) => typeof mediaUrl === "string")
         : [];
@@ -337,7 +433,10 @@ module.exports = {
       await sock.sendMessage(
         jid,
         {
-          text: "No se pudo descargar. Verifica el enlace; si la publicación es privada, la sesión configurada debe tener acceso.",
+          text:
+            APIFY_TOKEN && error.response?.status === 402
+              ? "Apify respondió HTTP 402. Revisa el saldo/cuota y el precio del actor o quita APIFY_TOKEN para dejar de usarlo."
+              : "No se pudo descargar. Verifica el enlace; si la publicación es privada, la sesión configurada debe tener acceso.",
         },
         { quoted: m },
       );
