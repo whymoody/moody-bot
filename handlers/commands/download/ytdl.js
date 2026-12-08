@@ -83,11 +83,18 @@ function readYoutubeCookie() {
   }
 
   if (typeof parsedCookies === "string") return parsedCookies.trim();
-  if (!Array.isArray(parsedCookies)) {
-    throw new Error("[YOUTUBE] Cookies JSON must be an array of cookie objects.");
+  const cookies = Array.isArray(parsedCookies)
+    ? parsedCookies
+    : parsedCookies &&
+        typeof parsedCookies === "object" &&
+        Array.isArray(parsedCookies.cookies)
+      ? parsedCookies.cookies
+      : null;
+  if (!cookies) {
+    throw new Error("[YOUTUBE] Cookies JSON must be an array or contain a cookies array.");
   }
 
-  return cookiesToNetscape(parsedCookies);
+  return cookiesToNetscape(cookies);
 }
 
 async function getYoutubeClient(ytdl) {
