@@ -51,7 +51,7 @@ SPOTIFY_CLIENT_SECRET=tu_client_secret
 Luego inicia el bot desde la carpeta del proyecto:
 
 ```powershell
-cd C:\moody\moody-bot
+cd C:\moody
 npm start
 ```
 

@@ -72,6 +72,15 @@ web_modules/
 .env.*
 !.env.example
 auth_info/
+/auth/
+/db/database.db*
+/db/bot-settings.json
+/db/notes.json
+/db/jail.json
+.venv/
+venv/
+__pycache__/
+*.py[cod]
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
