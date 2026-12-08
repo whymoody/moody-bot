@@ -3,7 +3,7 @@
 Al actualizar desde la estructura anterior, respalda primero `moody-bot/auth/main` y `moody-bot/db/database.db` fuera del repositorio. La sesión de WhatsApp y la base SQLite son datos de ejecución y ya no se versionan. Antes de ejecutar la migración del paso 2, restaura temporalmente esos respaldos en `auth/main` y `db/database.db` en la raíz; ambas rutas están ignoradas por Git. Si la sesión no se conserva en el volumen, será necesario escanear un QR de nuevo.
 
 1. Crea `.env` a partir de `.env.example` y agrega las claves que necesite el bot.
-   No publiques `.env`; las claves de Rule34 y Remove.bg se leen de `RULE34_API_KEY`, `RULE34_USER_ID` y `REMOVEBG_API_KEY`. En Square Cloud, configura `TIKTOK_COOKIES_PATH` con la ruta real del archivo de cookies, por ejemplo `/storage/cookies.txt`.
+   No publiques `.env`; las claves de Rule34 y Remove.bg se leen de `RULE34_API_KEY`, `RULE34_USER_ID` y `REMOVEBG_API_KEY`. En Square Cloud, configura `TIKTOK_COOKIES_PATH` y `INSTAGRAM_COOKIES_PATH` con las rutas reales de esos archivos, por ejemplo `/storage/cookies.txt` y `/storage/instagram-cookies.txt`.
 2. Si ya tienes una sesión o una base de datos, detén el bot y copia los datos antes del primer arranque. Estos comandos conservan lo que ya exista en los volúmenes:
 
    ```sh

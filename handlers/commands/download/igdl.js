@@ -2,6 +2,15 @@ const { exec } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
+const INSTAGRAM_COOKIES =
+  process.env.INSTAGRAM_COOKIES_PATH ||
+  path.join(__dirname, "../../../cookies/instagram-cookies.txt");
+
+function cookiesArg() {
+  return fs.existsSync(INSTAGRAM_COOKIES)
+    ? `--cookies "${INSTAGRAM_COOKIES}"`
+    : "";
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,7 +37,7 @@ module.exports = {
     fs.mkdirSync(jobDir, { recursive: true });
 
     const outputTemplate = path.join(jobDir, "ig_media_%(id)s_%(autonumber)s.%(ext)s").replace(/\\/g, "/");
-    const comando = `yt-dlp "${url}" -o "${outputTemplate}"`;
+    const comando = `yt-dlp ${cookiesArg()} "${url}" -o "${outputTemplate}"`;
 
     exec(comando, { timeout: 180000 }, async (err, stdout, stderr) => {
       try {
@@ -42,16 +51,14 @@ module.exports = {
 
         if (necesitaFallback) {
           console.log("[INSTAGRAM] Ejecutando fallback con gallery-dl (cookies.txt)...");
-          const cookiesPath = "C:/moody/cookies/instagram-cookies.txt";
-
-          if (!fs.existsSync(cookiesPath)) {
-            console.error("[INSTAGRAM] No existe el archivo de cookies:", cookiesPath);
+          if (!fs.existsSync(INSTAGRAM_COOKIES)) {
+            console.error("[INSTAGRAM] No existe el archivo de cookies:", INSTAGRAM_COOKIES);
             return sock.sendMessage(jid, {
-              text: "No se pudo descargar. Este post parece ser un carrusel de imágenes y falta el archivo de cookies del bot."
+              text: `No se pudo descargar. Este post parece ser un carrusel de imágenes y falta el archivo de cookies en ${INSTAGRAM_COOKIES}.`
             }, { quoted: m });
           }
 
-          const comandoGallery = `gallery-dl --cookies "${cookiesPath}" -d "${jobDir.replace(/\\/g, "/")}" -o "directory=[]" -o "filename={num}.{extension}" "${url}"`;
+          const comandoGallery = `gallery-dl ${cookiesArg()} -d "${jobDir.replace(/\\/g, "/")}" -o "directory=[]" -o "filename={num}.{extension}" "${url}"`;
 
           await new Promise((resolve) => {
             exec(comandoGallery, { timeout: 180000, maxBuffer: 1024 * 1024 * 10 }, (errG, stdoutG, stderrG) => {
