@@ -119,16 +119,11 @@ module.exports = {
 
 async function descargarConApify(url, jobDir, m, Moody) {
   const response = await axios.post(
-    "https://api.apify.com/v2/acts/memo23~tiktok-video-downloader/run-sync-get-dataset-items",
+    "https://api.apify.com/v2/acts/parsebird~tiktok-video-downloader/run-sync-get-dataset-items",
     {
-      posts: [url],
+      startUrls: [url],
       maxItems: 1,
-      downloadVideo: true,
-      removeWatermark: false,
-      downloadCover: false,
-      downloadMusic: false,
-      downloadSlideshowImages: true,
-      storeFiles: true,
+      storageType: "apify",
     },
     {
       headers: { Authorization: `Bearer ${APIFY_TOKEN}` },
@@ -140,21 +135,16 @@ async function descargarConApify(url, jobDir, m, Moody) {
   if (!post) {
     throw new Error("Apify no devolvió resultados para este enlace.");
   }
-  if (post.error) {
-    throw new Error(post.message || `El actor reportó: ${post.error}`);
-  }
-
-  const mediaItems =
-    post.postType === "slideshow" && Array.isArray(post.imageUrls)
-      ? post.imageUrls
-          .filter((mediaUrl) => typeof mediaUrl === "string")
-          .map((mediaUrl) => ({ url: mediaUrl, type: "image" }))
-      : typeof post.videoUrl === "string"
-        ? [{ url: post.videoUrl, type: "video" }]
-        : [];
-  if (mediaItems.length === 0) {
+  if (post.status !== "succeeded") {
     throw new Error(
-      "Apify no devolvió archivos. La cuenta puede requerir un plan con almacenamiento de archivos.",
+      post.message ||
+        post.error ||
+        `El actor terminó con estado: ${post.status || "desconocido"}.`,
+    );
+  }
+  if (typeof post.downloadUrl !== "string" || !post.downloadUrl) {
+    throw new Error(
+      "Apify no devolvió downloadUrl. Revisa el almacenamiento y la salida del actor.",
     );
   }
 
@@ -175,21 +165,17 @@ async function descargarConApify(url, jobDir, m, Moody) {
  *◦ Música :* ${post.musicTitle || "Original Sound"}\n
 > ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`;
 
-  for (let index = 0; index < mediaItems.length; index += 1) {
-    const mediaUrl = new URL(mediaItems[index].url);
-    if (mediaUrl.protocol !== "https:" || mediaUrl.hostname !== "api.apify.com") {
-      throw new Error("Apify devolvió un enlace de descarga no válido.");
-    }
-
-    const extension = mediaItems[index].type === "video" ? ".mp4" : ".jpg";
-    const filePath = path.join(jobDir, `tt_media_${index + 1}${extension}`);
-    const download = await axios.get(mediaUrl.href, {
-      responseType: "stream",
-      timeout: 90000,
-    });
-    await pipeline(download.data, fs.createWriteStream(filePath));
-    await enviarArchivo(filePath, caption, m, Moody);
+  const mediaUrl = new URL(post.downloadUrl);
+  if (mediaUrl.protocol !== "https:" || mediaUrl.hostname !== "api.apify.com") {
+    throw new Error("Apify devolvió un enlace de descarga no válido.");
   }
+  const filePath = path.join(jobDir, "tt_media_1.mp4");
+  const download = await axios.get(mediaUrl.href, {
+    responseType: "stream",
+    timeout: 90000,
+  });
+  await pipeline(download.data, fs.createWriteStream(filePath));
+  await enviarArchivo(filePath, caption, m, Moody);
 }
 
 async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
