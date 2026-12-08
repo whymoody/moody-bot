@@ -27,6 +27,7 @@
   "dependencies": {
     "@aduptive/instagram-scraper": "^2.1.1",
     "@aws-sdk/client-s3": "^3.1156.0",
+    "@distube/ytdl-core": "^4.16.12",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "axios": "^1.21.1",
