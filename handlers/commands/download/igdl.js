@@ -30,6 +30,7 @@ const INSTAGRAM_DOCUMENT_ID = "9510064595728286";
 const INSTAGRAM_COOKIES_PATH =
   process.env.INSTAGRAM_COOKIES_PATH ||
   path.join(__dirname, "../../../storage/cookies/instagram-cookies.txt");
+const HIKERAPI_API_KEY = process.env.HIKERAPI_API_KEY;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -160,6 +161,44 @@ async function getInstagramMedia(url, cookieHeader) {
   };
 }
 
+function getHikerApiMediaItem(item) {
+  const isVideo =
+    item.media_type === 2 ||
+    Boolean(item.video_url) ||
+    (Array.isArray(item.video_versions) && item.video_versions.length > 0);
+  const versionUrl = isVideo
+    ? item.video_url || item.video_versions?.[0]?.url
+    : item.image_versions?.[0]?.url;
+  const mediaUrl = versionUrl || item.thumbnail_url;
+
+  return mediaUrl
+    ? { type: isVideo ? "video" : "image", url: mediaUrl }
+    : null;
+}
+
+async function getHikerApiMedia(url) {
+  const response = await axios.get("https://api.hikerapi.com/v1/media/by/url", {
+    params: { url },
+    headers: { "x-access-key": HIKERAPI_API_KEY },
+    timeout: 30000,
+  });
+  const post = response.data;
+  const mediaItems = Array.isArray(post.resources) && post.resources.length > 0
+    ? post.resources
+    : [post];
+  const mediaDetails = mediaItems.map(getHikerApiMediaItem).filter(Boolean);
+
+  if (mediaDetails.length === 0) {
+    throw new Error("HikerAPI no devolvió enlaces multimedia compatibles.");
+  }
+
+  return {
+    url_list: mediaDetails.map(({ url: mediaUrl }) => mediaUrl),
+    media_details: mediaDetails,
+    post_info: { owner_username: post.user?.username },
+  };
+}
+
 function getMediaDetails(data, index) {
   return Array.isArray(data.media_details)
     ? data.media_details[index] || {}
@@ -206,7 +245,7 @@ module.exports = {
       return sock.sendMessage(
         jid,
         {
-          text: `*Uso:* ${prefix}${cmd} <link público de Instagram>`,
+          text: `*Uso:* ${prefix}${cmd} <link de Instagram>`,
         },
         { quoted: m },
       );
@@ -225,8 +264,9 @@ module.exports = {
     fs.mkdirSync(jobDir, { recursive: true });
 
     try {
-      const cookieHeader = getInstagramCookieHeader();
-      const data = await getInstagramMedia(url, cookieHeader);
+      const data = HIKERAPI_API_KEY
+        ? await getHikerApiMedia(url)
+        : await getInstagramMedia(url, getInstagramCookieHeader());
       const mediaUrls = Array.isArray(data?.url_list)
         ? data.url_list.filter((mediaUrl) => typeof mediaUrl === "string")
         : [];
