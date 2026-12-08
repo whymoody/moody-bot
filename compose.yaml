@@ -10,9 +10,12 @@ services:
     volumes:
       - whatsapp-auth:/app/auth/main
       - sqlite-data:/data
+      - youtube-storage:/storage
 
 volumes:
   whatsapp-auth:
     name: moody-whatsapp-auth
   sqlite-data:
     name: moody-sqlite-data
+  youtube-storage:
+    name: moody-youtube-storage

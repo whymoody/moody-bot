@@ -78,6 +78,7 @@ auth_info/
 /db/notes.json
 /db/jail.json
 /storage/cookies/
+/storage/youtube-cookies.json
 .venv/
 venv/
 __pycache__/

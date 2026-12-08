@@ -6,6 +6,41 @@ const { pipeline } = require("stream/promises");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
+let youtubeAgent;
+let cookiesWarningShown = false;
+
+function getYoutubeAgent() {
+  if (youtubeAgent) return youtubeAgent;
+
+  const cookiesPath = process.env.YOUTUBE_COOKIES_PATH || "/storage/youtube-cookies.json";
+  let cookiesData;
+  try {
+    cookiesData = fs.readFileSync(cookiesPath, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    if (!cookiesWarningShown) {
+      console.warn(`[YOUTUBE] Cookies not found at ${cookiesPath}; trying without authentication.`);
+      cookiesWarningShown = true;
+    }
+    return undefined;
+  }
+
+  let cookies;
+  try {
+    cookies = JSON.parse(cookiesData);
+  } catch (error) {
+    throw new Error(`[YOUTUBE] Cookies file must contain valid JSON: ${error.message}`);
+  }
+
+  if (!Array.isArray(cookies)) {
+    throw new Error("[YOUTUBE] Cookies file must contain a JSON array.");
+  }
+
+  youtubeAgent = ytdl.createAgent(cookies);
+  console.log("[YOUTUBE] YouTube cookies loaded.");
+  return youtubeAgent;
+}
+
 function chooseVideoFormat(formats) {
   const mp4Formats = formats.filter(
     (format) => format.container === "mp4" && format.hasAudio && format.hasVideo
@@ -53,7 +88,9 @@ module.exports = {
 
     let jobDir;
     try {
-      const info = await ytdl.getInfo(url);
+      const agent = getYoutubeAgent();
+      const agentOptions = agent ? { agent } : {};
+      const info = await ytdl.getInfo(url, agentOptions);
       const details = info.videoDetails;
       const format = chooseVideoFormat(info.formats);
 
@@ -81,7 +118,7 @@ module.exports = {
 
       jobDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "yt-"));
       const filePath = path.join(jobDir, fileName);
-      const downloadStream = ytdl.downloadFromInfo(info, { format });
+      const downloadStream = ytdl.downloadFromInfo(info, { format, ...agentOptions });
       const timeout = setTimeout(
         () => downloadStream.destroy(new Error("Se agotó el tiempo de descarga")),
         600000
