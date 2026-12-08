@@ -1,177 +1,189 @@
-const { exec } = require("child_process");
+const os = require("os");
 const fs = require("fs");
 const path = require("path");
+const axios = require("axios");
+const { pipeline } = require("stream/promises");
+const { instagramGetUrl } = require("instagram-url-direct");
 
-const INSTAGRAM_COOKIES = path.resolve(
-  process.env.INSTAGRAM_COOKIES_PATH ||
-    path.join(__dirname, "../../../storage/cookies/instagram-cookies.txt"),
-);
-
-function cookiesArg() {
-  return fs.existsSync(INSTAGRAM_COOKIES)
-    ? `--cookies "${INSTAGRAM_COOKIES}"`
-    : "";
-}
+const VIDEO_EXTENSIONS = /\.(mp4|mov|webm|mkv)$/i;
+const IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|webp|gif)$/i;
+const MIME_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "video/mp4": ".mp4",
+  "video/quicktime": ".mov",
+  "video/webm": ".webm",
+};
+const EXTENSION_MIMETYPES = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".mkv": "video/x-matroska",
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-module.exports = {
-  cmd: ["ig","instagram"],
-  desc: "Descarga videos o fotos de Instagram.",
-  tags: ["download"],
-  exec: async (m, sock, { args, prefix, cmd }) => {
-    const jid = m.chat || m.key.remoteJid;
+function isInstagramUrl(value) {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return hostname === "instagram.com" || hostname.endsWith(".instagram.com");
+  } catch {
+    return false;
+  }
+}
 
-    const url = args.find(arg => arg.includes("instagram.com"));
-    if (!url) {
-      return sock.sendMessage(jid, { 
-        text: `*Uso:* ${prefix}${cmd} <link de Instagram>\n\n*Ejemplo:*\n${prefix}${cmd} https://www.instagram.com/p/...` 
-      }, { quoted: m });
-    }
+function getMediaDetails(data, index) {
+  return Array.isArray(data.media_details)
+    ? data.media_details[index] || {}
+    : data.media_details || {};
+}
 
-    await sock.sendMessage(jid, { text: "*Descargando contenido de Instagram*" }, { quoted: m });
+function getMediaType(mediaUrl, contentType, details) {
+  const urlPath = new URL(mediaUrl).pathname;
+  const extension = path.extname(urlPath).toLowerCase();
+  const isVideo =
+    details.type === "video" ||
+    contentType.startsWith("video/") ||
+    VIDEO_EXTENSIONS.test(extension);
+  const isImage =
+    contentType.startsWith("image/") || IMAGE_EXTENSIONS.test(extension);
 
-    const tempRoot = path.resolve("./temp");
-    if (!fs.existsSync(tempRoot)) fs.mkdirSync(tempRoot, { recursive: true });
-
-    const jobDir = path.join(tempRoot, `ig_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
-    fs.mkdirSync(jobDir, { recursive: true });
-
-    const outputTemplate = path.join(jobDir, "ig_media_%(id)s_%(autonumber)s.%(ext)s").replace(/\\/g, "/");
-    const comando = `yt-dlp ${cookiesArg()} "${url}" -o "${outputTemplate}"`;
-
-    exec(comando, { timeout: 180000 }, async (err, stdout, stderr) => {
-      try {
-        if (stdout) console.log("SALIDA DE YT-DLP:", stdout);
-        await sleep(2000); // Pausa inicial
-
-        let archivos = listarArchivos(jobDir);
-
-        const necesitaFallback =
-          (stderr && stderr.includes("No video formats found")) || archivos.length === 0;
-
-        if (necesitaFallback) {
-          console.log("[INSTAGRAM] Ejecutando fallback con gallery-dl (cookies.txt)...");
-          if (!fs.existsSync(INSTAGRAM_COOKIES)) {
-            console.error("[INSTAGRAM] No existe el archivo de cookies:", INSTAGRAM_COOKIES);
-            return sock.sendMessage(jid, {
-              text: `No se pudo descargar. Este post parece ser un carrusel de imágenes y falta el archivo de cookies en ${INSTAGRAM_COOKIES}.`
-            }, { quoted: m });
-          }
-
-          const comandoGallery = `gallery-dl ${cookiesArg()} -d "${jobDir.replace(/\\/g, "/")}" -o "directory=[]" -o "filename={num}.{extension}" "${url}"`;
-
-          await new Promise((resolve) => {
-            exec(comandoGallery, { timeout: 180000, maxBuffer: 1024 * 1024 * 10 }, (errG, stdoutG, stderrG) => {
-              if (stdoutG) console.log("SALIDA DE GALLERY-DL:", stdoutG);
-              if (errG) console.error("ERROR DE GALLERY-DL:", errG.message);
-              if (stderrG) console.error("STDERR DE GALLERY-DL:", stderrG);
-              resolve();
-            });
-          });
-
-          archivos = listarArchivos(jobDir);
-        }
-
-        if (archivos.length === 0) {
-          if (stderr) console.error("ERROR DE YT-DLP:", stderr);
-          return sock.sendMessage(jid, {
-            text: `No se pudo descargar. Asegúrate de que el enlace sea público.`
-          }, { quoted: m });
-        }
-
-        console.log(`[INSTAGRAM] Archivos a enviar: ${archivos.length}`);
-
-        for (const filePath of archivos) {
-          const fileName = path.basename(filePath);
-          try {
-            const buffer = fs.readFileSync(filePath);
-            const sizeMB = buffer.length / (1024 * 1024);
-            const isVideo = /\.(mp4|mov|webm|mkv)$/i.test(fileName);
-
-            if (sizeMB > 64) {
-              const lower = fileName.toLowerCase();
-              let docMimetype = "application/octet-stream";
-              if (lower.endsWith(".mp4")) docMimetype = "video/mp4";
-              else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) docMimetype = "image/jpeg";
-              else if (lower.endsWith(".webp")) docMimetype = "image/webp";
-              else if (lower.endsWith(".png")) docMimetype = "image/png";
-
-              console.log(`[IG SEND] Doc buffer=${buffer.length}B file=${fileName} size=${sizeMB.toFixed(1)}MB`);
-              await sock.sendMessage(jid, {
-                document: buffer,
-                mimetype: docMimetype,
-                fileName: fileName,
-                caption: `*Archivo descargado (${sizeMB.toFixed(1)}MB)*`
-              }, { quoted: m });
-              console.log(`[IG SEND] Doc enviado OK: ${fileName}`);
-              
-              await sleep(2000); 
-              continue;
-            }
-
-            if (isVideo) {
-              console.log(`[IG SEND] Video buffer=${buffer.length}B file=${fileName}`);
-              await sock.sendMessage(jid, {
-                video: buffer,
-                mimetype: "video/mp4",
-                fileName: fileName,
-                caption: "*Video descargado*"
-              }, { quoted: m });
-              console.log(`[IG SEND] Video enviado OK: ${fileName}`);
-            } else {
-              console.log(`[IG SEND] Imagen buffer=${buffer.length}B file=${fileName}`);
-              await sock.sendMessage(jid, {
-                image: buffer,
-                caption: "*Imagen descargada*"
-              }, { quoted: m });
-              console.log(`[IG SEND] Imagen enviada OK: ${fileName}`);
-            }
-            
-            
-            await sleep(2000); 
-            
-          } catch (sendErr) {
-            console.error(`[IG SEND FAIL] ${fileName}:`, sendErr.stack || sendErr.message);
-          }
-        }
-
-        console.log("[INSTAGRAM] Todos los envíos completados");
-
-      } catch (e) {
-        console.error("[INSTAGRAM CATCH]", e);
-        sock.sendMessage(jid, { text: `Error interno: ${e.message}` }, { quoted: m });
-      } finally {
-        
-        fs.rm(jobDir, { recursive: true, force: true }, (cleanupErr) => {
-          if (cleanupErr) console.error("[INSTAGRAM CLEANUP]", cleanupErr);
-        });
-      }
-    });
-  },
-};
-
-function listarArchivos(dir) {
-  const resultados = [];
-  const extValidas = /\.(mp4|mov|webm|mkv|jpg|jpeg|png|webp|gif)$/i;
-
-  function walk(current) {
-    let items;
-    try {
-      items = fs.readdirSync(current, { withFileTypes: true });
-    } catch (_) {
-      return;
-    }
-    for (const item of items) {
-      const full = path.join(current, item.name);
-      if (item.isDirectory()) {
-        walk(full);
-      } else if (extValidas.test(item.name) && !item.name.endsWith(".part")) {
-        resultados.push(full);
-      }
-    }
+  if (!isVideo && !isImage) {
+    throw new Error("Instagram devolvió un formato de imagen o video no compatible.");
   }
 
-  walk(dir);
-  return resultados;
+  let mediaExtension = MIME_EXTENSIONS[contentType] || extension;
+  if (isVideo && !VIDEO_EXTENSIONS.test(mediaExtension)) mediaExtension = ".mp4";
+  if (!isVideo && !IMAGE_EXTENSIONS.test(mediaExtension)) mediaExtension = ".jpg";
+
+  return {
+    isVideo,
+    extension: mediaExtension,
+    mimetype:
+      (isVideo && contentType.startsWith("video/")) ||
+      (!isVideo && contentType.startsWith("image/"))
+        ? contentType
+        : EXTENSION_MIMETYPES[mediaExtension],
+  };
 }
+
+module.exports = {
+  cmd: ["ig", "instagram"],
+  desc: "Descarga medios de publicaciones públicas de Instagram.",
+  tags: ["download"],
+  exec: async (m, sock, { args = [], prefix = ".", cmd = "ig" } = {}) => {
+    const jid = m.chat || m.key?.remoteJid;
+    const url = args.find(isInstagramUrl);
+    if (!url) {
+      return sock.sendMessage(
+        jid,
+        {
+          text: `*Uso:* ${prefix}${cmd} <link público de Instagram>`,
+        },
+        { quoted: m },
+      );
+    }
+
+    await sock.sendMessage(
+      jid,
+      { text: "*Obteniendo información de Instagram...*" },
+      { quoted: m },
+    );
+
+    const jobDir = path.join(
+      os.tmpdir(),
+      `ig-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    );
+    fs.mkdirSync(jobDir, { recursive: true });
+
+    try {
+      const data = await instagramGetUrl(url);
+      const mediaUrls = Array.isArray(data?.url_list)
+        ? data.url_list.filter((mediaUrl) => typeof mediaUrl === "string")
+        : [];
+
+      if (mediaUrls.length === 0) {
+        return sock.sendMessage(
+          jid,
+          {
+            text: "No se pudo obtener el contenido. La publicación debe ser pública y compatible.",
+          },
+          { quoted: m },
+        );
+      }
+
+      for (let index = 0; index < mediaUrls.length; index += 1) {
+        const mediaUrl = mediaUrls[index];
+        const response = await axios.get(mediaUrl, {
+          responseType: "stream",
+          timeout: 60000,
+        });
+        const contentType = String(response.headers["content-type"] || "")
+          .split(";")[0]
+          .toLowerCase();
+        const details = getMediaDetails(data, index);
+        const mediaType = getMediaType(mediaUrl, contentType, details);
+        const filePath = path.join(jobDir, `instagram-${index + 1}${mediaType.extension}`);
+
+        await pipeline(response.data, fs.createWriteStream(filePath));
+
+        const sizeMB = fs.statSync(filePath).size / (1024 * 1024);
+        const caption = data.post_info?.owner_username
+          ? `Instagram · @${data.post_info.owner_username}`
+          : "Instagram";
+
+        if (sizeMB > 64) {
+          await sock.sendMessage(
+            jid,
+            {
+              document: { url: filePath },
+              mimetype: mediaType.mimetype,
+              fileName: path.basename(filePath),
+              caption: `${caption}\nArchivo de ${sizeMB.toFixed(1)} MB`,
+            },
+            { quoted: m },
+          );
+        } else if (mediaType.isVideo) {
+          await sock.sendMessage(
+            jid,
+            {
+              video: { url: filePath },
+              mimetype: mediaType.mimetype,
+              caption,
+            },
+            { quoted: m },
+          );
+        } else {
+          await sock.sendMessage(
+            jid,
+            { image: { url: filePath }, caption },
+            { quoted: m },
+          );
+        }
+
+        if (index < mediaUrls.length - 1) await sleep(1500);
+      }
+    } catch (error) {
+      console.error("[INSTAGRAM DOWNLOAD]", error);
+      await sock.sendMessage(
+        jid,
+        {
+          text: "No se pudo descargar el contenido. Verifica que la publicación sea pública y vuelve a intentarlo.",
+        },
+        { quoted: m },
+      );
+    } finally {
+      try {
+        await fs.promises.rm(jobDir, { recursive: true, force: true });
+      } catch (error) {
+        console.error("[INSTAGRAM CLEANUP]", error);
+      }
+    }
+  },
+};
