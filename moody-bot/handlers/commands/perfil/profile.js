@@ -6,6 +6,7 @@ const { findRegisteredUser } = require("../../../utils/userLookup");
 const { ConvertMiles } = require("../../../utils/index");
 const { getCountryInfo } = require("../../../utils/country");
 const { fetchAbout } = require("../../../utils/whatsapp");
+const { formatSocialLines } = require("../../../utils/socialProfiles");
 
 const WAIFUS_DATABASE = path.join(__dirname, "../gacha/data/waifus.json");
 
@@ -110,7 +111,6 @@ module.exports = {
     exec: async (m, Moody, { prefix, cmd, args }) => {
         try {
             const who = m.quoted ? m.quoted.sender : m.mentionedJid?.[0] || m.sender;
-
             const target = await findRegisteredUser(who, Moody);
             const user = target?.user || {};
 
@@ -323,6 +323,16 @@ module.exports = {
                 console.error("[perfil] Error obteniendo Business:", err);
             }
 
+            let socialsText = "";
+            try {
+                const socialLines = formatSocialLines(user.socials);
+                if (socialLines.length) {
+                    socialsText = `\n*Redes sociales:*\n${socialLines.join("\n")}\n`;
+                }
+            } catch (error) {
+                console.error("[perfil] Error leyendo redes sociales:", error);
+            }
+
             const messageProfile =
                 `           ${toSmallCaps("Perfil")}\n\n` +
                 `*${toSmallCaps("Nombre")} :* ${toSmallCaps(profileDisplayName)}\n` +
@@ -337,6 +347,7 @@ module.exports = {
                 `*${toSmallCaps("Warning")} :* ${warnings}\n` +
                 `*${toSmallCaps("Saldo")} :* ${BOT_CONFIG.MONEY_SYMBOL}${formatNumber(total)} ${toSmallCaps(BOT_CONFIG.MONEY_NAME)}\n` +
                 businessText + // <--- SECCIÓN BUSSINES
+                socialsText +
                 `\n> *${toSmallCaps("Powered By")} ${BOT_CONFIG.BOT_NAME}*`;
 
             return await Moody.sendMessage(

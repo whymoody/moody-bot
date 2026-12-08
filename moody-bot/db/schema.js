@@ -38,6 +38,7 @@ function ready() {
       await ensureColumn("users", "gender", "TEXT");
       await ensureColumn("users", "birthday", "TEXT");
       await ensureColumn("users", "bio", "TEXT");
+      await ensureColumn("users", "socials", "TEXT NOT NULL DEFAULT '{}'");
       return true;
     })().catch((error) => {
       readyPromise = null;

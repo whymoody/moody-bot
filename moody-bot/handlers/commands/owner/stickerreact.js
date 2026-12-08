@@ -1,10 +1,9 @@
 const crypto = require("crypto");
-const path = require("path");
 const sqlite3 = require("sqlite3");
 const { prepareWAMessageMedia } = require("@whiskeysockets/baileys");
 const { isOwner } = require("../../../utils/isOwner");
+const DATABASE_PATH = require("../../../utils/databasePath");
 
-const DATABASE_PATH = path.resolve(__dirname, "../../../db/database.db");
 let databasePromise;
 
 function openDatabase() {

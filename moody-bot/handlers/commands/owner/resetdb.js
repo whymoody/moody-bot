@@ -1,9 +1,9 @@
-const path = require("path");
 const sqlite3 = require("sqlite3");
 const { isOwner } = require("../../../utils/isOwner");
+const databasePath = require("../../../utils/databasePath");
 const { saveNotes, saveSettings } = require("../../../utils/settingsManager");
 
-const DATABASE_PATH = path.resolve(__dirname, "../../../db/database.db");
+const DATABASE_PATH = databasePath;
 const RESETTABLE_TABLES = [
     "users",
     "groups",

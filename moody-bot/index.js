@@ -616,8 +616,8 @@ const config = require(_0x2d8e0a(0x1c4)),
                     )
                   : groupManage[_0x50ab7d(0x1e9)](_0x1e1ded["chat"])
                 : {};
-            const _0x2b1ea1 = /^[-~\/.#‘*—]/["test"](_0x4dd336)
-                ? _0x4dd336[_0x50ab7d(0x1ee)](/^[-~\/.#‘*—]/)
+            const _0x2b1ea1 = /^[-~\/.#@‘*—]/["test"](_0x4dd336)
+                ? _0x4dd336[_0x50ab7d(0x1ee)](/^[-~\/.#@‘*—]/)
                 : "-",
               _0x1d8414 = _0x4dd336["substring"](
                 _0x4dd336[_0x50ab7d(0x1fa)]("\x20") + 0x1,
