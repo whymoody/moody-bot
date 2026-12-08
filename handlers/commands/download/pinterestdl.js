@@ -144,9 +144,10 @@ module.exports = {
 };
 
 function rutaCookiesPinterest() {
-  return process.platform === "win32"
-    ? "C:/moody/cookies/pinterest-cookies.txt"
-    : path.join(process.env.HOME || "/root", "moody/cookies/pinterest-cookies.txt");
+  return (
+    process.env.PINTEREST_COOKIES_PATH ||
+    "/storage/cookies/pinterest-cookies.txt"
+  );
 }
 
 async function resolverUrlPin(url) {
