@@ -2,9 +2,12 @@ const { exec } = require("child_process");
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
+const axios = require("axios");
+const { pipeline } = require("stream/promises");
 const { ConvertMiles } = require("../../../utils/index");
 const { BOT_CONFIG } = require("../../../utils/config.json");
 
+const APIFY_TOKEN = process.env.APIFY_TOKEN;
 const TIKTOK_COOKIES = path.resolve(
   process.env.TIKTOK_COOKIES_PATH ||
     path.join(__dirname, "../../../storage/cookies/tiktok-cookies.txt"),
@@ -25,10 +28,30 @@ module.exports = {
     const url = args.find(arg => arg.includes("tiktok.com"));
     if (!url) return m.reply("*∙ Ingresa un enlace válido de TikTok.*");
 
-    await m.reply("*Obteniendo información y descargando...*");
+    await m.reply(
+      APIFY_TOKEN
+        ? "*Obteniendo y descargando desde Apify...*"
+        : "*Obteniendo información y descargando...*",
+    );
 
     const jobDir = path.join(os.tmpdir(), `tt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     fs.mkdirSync(jobDir, { recursive: true });
+
+    if (APIFY_TOKEN) {
+      try {
+        await descargarConApify(url, jobDir, m, Moody);
+      } catch (error) {
+        console.error("[TIKTOK APIFY]", error.message);
+        const message =
+          error.response?.status === 402
+            ? "Apify respondió HTTP 402. Revisa el saldo/cuota y el precio del actor; no se intentó otra descarga."
+            : `No se pudo descargar desde Apify: ${error.message}`;
+        await m.reply(message);
+      } finally {
+        await fs.promises.rm(jobDir, { recursive: true, force: true });
+      }
+      return;
+    }
 
     const comandoInfo = `yt-dlp --impersonate chrome ${cookiesArg()} --dump-json --no-playlist "${url}"`;
 
@@ -93,6 +116,81 @@ module.exports = {
     });
   },
 };
+
+async function descargarConApify(url, jobDir, m, Moody) {
+  const response = await axios.post(
+    "https://api.apify.com/v2/acts/memo23~tiktok-video-downloader/run-sync-get-dataset-items",
+    {
+      posts: [url],
+      maxItems: 1,
+      downloadVideo: true,
+      removeWatermark: false,
+      downloadCover: false,
+      downloadMusic: false,
+      downloadSlideshowImages: true,
+      storeFiles: true,
+    },
+    {
+      headers: { Authorization: `Bearer ${APIFY_TOKEN}` },
+      params: { timeout: 180, format: "json" },
+      timeout: 190000,
+    },
+  );
+  const post = Array.isArray(response.data) ? response.data[0] : null;
+  if (!post) {
+    throw new Error("Apify no devolvió resultados para este enlace.");
+  }
+  if (post.error) {
+    throw new Error(post.message || `El actor reportó: ${post.error}`);
+  }
+
+  const mediaItems =
+    post.postType === "slideshow" && Array.isArray(post.imageUrls)
+      ? post.imageUrls
+          .filter((mediaUrl) => typeof mediaUrl === "string")
+          .map((mediaUrl) => ({ url: mediaUrl, type: "image" }))
+      : typeof post.videoUrl === "string"
+        ? [{ url: post.videoUrl, type: "video" }]
+        : [];
+  if (mediaItems.length === 0) {
+    throw new Error(
+      "Apify no devolvió archivos. La cuenta puede requerir un plan con almacenamiento de archivos.",
+    );
+  }
+
+  const duration = Number(post.durationSeconds);
+  const durationText =
+    Number.isFinite(duration) && duration > 0
+      ? `${Math.floor(duration / 60)}m ${Math.floor(duration % 60)}s`
+      : "0s";
+  const caption = `	╭  ✦ TikTok Download ✦  ╮\n
+ *◦ Nombre :* ${post.authorNickname || "Desconocido"}
+ *◦ Usuario :* @${post.authorUsername || "Desconocido"}
+ *◦ Duración :* ${durationText}
+ *◦ Reproducido :* ${ConvertMiles(post.playCount || 0)}
+ *◦ Likes :* ${ConvertMiles(post.likeCount || 0)}
+ *◦ Comentarios :* ${ConvertMiles(post.commentCount || 0)}
+ *◦ Compartido :* ${ConvertMiles(post.shareCount || 0)}\n
+	╭  ✦ Music Info ✦  ╮\n
+ *◦ Música :* ${post.musicTitle || "Original Sound"}\n
+> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`;
+
+  for (let index = 0; index < mediaItems.length; index += 1) {
+    const mediaUrl = new URL(mediaItems[index].url);
+    if (mediaUrl.protocol !== "https:" || mediaUrl.hostname !== "api.apify.com") {
+      throw new Error("Apify devolvió un enlace de descarga no válido.");
+    }
+
+    const extension = mediaItems[index].type === "video" ? ".mp4" : ".jpg";
+    const filePath = path.join(jobDir, `tt_media_${index + 1}${extension}`);
+    const download = await axios.get(mediaUrl.href, {
+      responseType: "stream",
+      timeout: 90000,
+    });
+    await pipeline(download.data, fs.createWriteStream(filePath));
+    await enviarArchivo(filePath, caption, m, Moody);
+  }
+}
 
 async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
   const outputTemplate = path.join(jobDir, "tt_media_%(id)s_%(autonumber)s.%(ext)s").replace(/\\/g, "/");
