@@ -26,6 +26,8 @@ Los comandos de migración anteriores usan los volúmenes `moody-whatsapp-auth` 
 
 ## Square Cloud
 
+Para que SQLite arranque en Node 26, `package.json` permite el script de instalación de `sqlite3`. Despliega con una instalación limpia de dependencias para que se descargue o compile el binario nativo del runtime actual; no reutilices `node_modules` generado para otra versión de Node.
+
 ### Cookies de YouTube
 
 Para `.ytdl`, configura `COBALT_API_URL` con la URL base de una instancia Cobalt propia o cuyo propietario te haya autorizado; puedes definir `COBALT_API_KEY` si esa instancia requiere una clave. La API pública `api.cobalt.tools` no está destinada a integraciones de terceros sin permiso explícito. No guardes claves en Git. El comando pide MP4 H.264 a 720p y descarga la respuesta mediante el túnel de Cobalt; no necesita cookies de YouTube. Las respuestas `redirect`, `picker` y `local-processing` no se aceptan para evitar descargar directamente desde YouTube o requerir procesamiento local. Si no está configurada una instancia autorizada, `.ytdl` responde con instrucciones en lugar de llamar a un servicio público.

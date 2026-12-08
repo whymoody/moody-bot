@@ -13,7 +13,8 @@
   },
   "allowScripts": {
     "@whiskeysockets/baileys": true,
-    "protobufjs": true
+    "protobufjs": true,
+    "sqlite3": true
   },
   "repository": {
     "type": "git",
