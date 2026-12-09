@@ -48,7 +48,7 @@ function getCobaltEndpoint() {
     throw new Error("COBALT_API_URL must be the Cobalt instance base URL.");
   }
 
-  return endpoint.origin;
+  return `${endpoint.origin}/`;
 }
 
 function safeFileName(value) {
@@ -178,10 +178,14 @@ module.exports = {
       );
     } catch (error) {
       const status = error.response && error.response.status;
-      console.error(
-        "[COBALT DL]",
-        status ? `HTTP ${status}` : error.message
-      );
+      if (error.response) {
+        console.error("[COBALT DL] HTTP response:", {
+          status,
+          data: error.response.data,
+        });
+      } else {
+        console.error("[COBALT DL] Error:", error.message);
+      }
       if (status === 401 || status === 403) {
         await m.reply("La instancia de Cobalt requiere una clave válida. Revisa COBALT_API_KEY.");
       } else if (status === 429) {
