@@ -1200,65 +1200,78 @@ const config = require(_0x2d8e0a(0x1c4)),
         }
       }),
       _0x50cc0b["ev"]["on"](
-        _0x39621e(0x1a8),
-        async ({
-          id: _0x246cd2,
-          participants: _0x305ff3,
-          action: _0x273477,
-        }) => {
-          const _0x5635ec = _0x39621e;
+        "group-participants.update",
+        async ({ id: groupId, participants, action }) => {
           try {
-            const _0x25d2fa = await groupManage[_0x5635ec(0x1e9)](_0x246cd2),
-              _0x3bcd0d = await _0x50cc0b[_0x5635ec(0x1e5)](_0x246cd2);
-            if (_0x305ff3[0x0] == _0x50cc0b[_0x5635ec(0x1d2)]["id"]) return;
-            const _0x55c87b = await _0x50cc0b[_0x5635ec(0x1ed)](
-              _0x305ff3[0x0],
-              _0x5635ec(0x156),
-            )[_0x5635ec(0x1e7)](
-              (_0xc3e07a) =>
-                "https://telegra.ph/file/288dfd6336e8854cf144b.jpg",
-            );
-            let _0x5bdad7 = _0x25d2fa["welcome_text"]
-                [
-                  _0x5635ec(0x1d6)
-                ](_0x5635ec(0x19c), "@" + jidDecode(_0x305ff3[0x0])[_0x5635ec(0x1d2)])
-                [
-                  _0x5635ec(0x1d6)
-                ](_0x5635ec(0x1f2), _0x3bcd0d[_0x5635ec(0x16c)]),
-              _0x3d6510 = _0x25d2fa[_0x5635ec(0x1cf)]
-                [
-                  _0x5635ec(0x1d6)
-                ](_0x5635ec(0x19c), "@" + jidDecode(_0x305ff3[0x0])[_0x5635ec(0x1d2)])
-                [_0x5635ec(0x1d6)]("{title}", _0x3bcd0d[_0x5635ec(0x16c)]);
-            if (_0x273477 == _0x5635ec(0x1f8) && _0x25d2fa[_0x5635ec(0x1a3)])
-              _0x5bdad7[_0x5635ec(0x1d7)](_0x5635ec(0x1b7))
-                ? _0x50cc0b[_0x5635ec(0x15a)](_0x246cd2, {
-                    image: { url: _0x55c87b },
-                    caption: _0x5bdad7[_0x5635ec(0x1d6)]("{foto}", ""),
-                    mentions: [_0x305ff3[0x0]],
-                  })
-                : _0x50cc0b[_0x5635ec(0x15a)](_0x246cd2, {
-                    text: _0x5bdad7["replace"](_0x5635ec(0x1b7), ""),
-                    mentions: [_0x305ff3[0x0]],
-                  });
-            else
-              _0x273477 == _0x5635ec(0x19b) &&
-                _0x25d2fa["leave_status"] &&
-                (_0x3d6510["includes"](_0x5635ec(0x1b7))
-                  ? _0x50cc0b["sendMessage"](_0x246cd2, {
-                      image: { url: _0x55c87b },
-                      caption: _0x3d6510[_0x5635ec(0x1d6)](
-                        _0x5635ec(0x1b7),
-                        "",
-                      ),
-                      mentions: [_0x305ff3[0x0]],
-                    })
-                  : _0x50cc0b[_0x5635ec(0x15a)](_0x246cd2, {
-                      text: _0x3d6510["replace"](_0x5635ec(0x1b7), ""),
-                      mentions: [_0x305ff3[0x0]],
-                    }));
+            const groupData = await groupManage.get(groupId);
+            const isWelcome = action === "add" && groupData.welcome_status;
+            const isLeave = action === "remove" && groupData.leave_status;
+            if (!isWelcome && !isLeave) return;
+
+            const metadata = await _0x50cc0b.groupMetadata(groupId);
+            const template = isWelcome
+              ? groupData.welcome_text
+              : groupData.leave_text;
+            if (!template) return;
+
+            const selfJids = [
+              _0x50cc0b.user && _0x50cc0b.user.id,
+              _0x50cc0b.user && _0x50cc0b.user.lid,
+            ]
+              .filter(Boolean)
+              .map((jid) => jidNormalizedUser(jid));
+
+            // Baileys 7 entrega objetos { id, phoneNumber, lid, ... } en vez de JIDs.
+            const resolveParticipantJid = (participant) => {
+              if (!participant) return null;
+              if (typeof participant === "string") return participant;
+              return (
+                participant.phoneNumber ||
+                participant.pn ||
+                participant.id ||
+                participant.jid ||
+                participant.lid ||
+                null
+              );
+            };
+
+            for (const participant of participants || []) {
+              const participantJid = resolveParticipantJid(participant);
+              if (!participantJid) continue;
+
+              const normalizedJid = jidNormalizedUser(participantJid);
+              if (selfJids.includes(normalizedJid)) continue;
+
+              const decoded = jidDecode(normalizedJid) || {};
+              const userTag =
+                "@" + (decoded.user || String(normalizedJid).split("@")[0]);
+              const text = String(template)
+                .replace("@user", userTag)
+                .replace(
+                  "{title}",
+                  metadata.subject || groupData.groupName || "",
+                );
+              const profilePic =
+                (await _0x50cc0b
+                  .profilePictureUrl(normalizedJid, "image")
+                  .catch(() => null)) ||
+                "https://telegra.ph/file/288dfd6336e8854cf144b.jpg";
+
+              if (text.includes("{foto}")) {
+                await _0x50cc0b.sendMessage(groupId, {
+                  image: { url: profilePic },
+                  caption: text.replace("{foto}", "").trim(),
+                  mentions: [normalizedJid],
+                });
+              } else {
+                await _0x50cc0b.sendMessage(groupId, {
+                  text,
+                  mentions: [normalizedJid],
+                });
+              }
+            }
           } catch (_0x23c977) {
-            console[_0x5635ec(0x1d0)](_0x23c977);
+            console["log"](new Error(_0x23c977).message);
           }
         },
       );

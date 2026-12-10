@@ -11,19 +11,22 @@ module.exports = {
   exec: async (m, Moody, { prefix, cmd, args }) => {
     try {
       let json = await groupManage.get(m.chat)
+      if (!json.id) {
+        const metadata = await Moody.groupMetadata(m.chat)
+        await groupManage.add(m.chat, metadata.subject)
+        json = await groupManage.get(m.chat)
+      }
       if (args[0] == 'on') {
         if (json.leave_status)
           return m.reply('*La despedida ha sido activado anteriormente.*')
-        json.leave_status = 1
-        groupManage.update(m.chat, json)
+        await groupManage.update(m.chat, { leave_status: 1 })
         m.reply(
           '*La despedida ha sido activada con el mensaje ∙* \n' + json.leave_text
         )
       } else if (args[0] == 'off') {
         if (!json.leave_status)
           return m.reply('*La despedida ha sido desactivado anteriormente.*')
-        json.leave_status = 0
-        groupManage.update(m.chat, json)
+        await groupManage.update(m.chat, { leave_status: 0 })
         m.reply('*Despedida desactivado exitosamente.*')
       } else if (args[0] == 'msg') {
         const q = args.slice(1).join(' ')
@@ -33,8 +36,7 @@ module.exports = {
               prefix + cmd
             } *Adios ∙* @user\n*Grupo ∙* {title}`
           )
-        json.leave_text = q
-        groupManage.update(m.chat, json)
+        await groupManage.update(m.chat, { leave_text: q })
         m.reply(
           'Se ha cambiado el mensaje para la despedida de este grupo ∙*\n' + q
         )
