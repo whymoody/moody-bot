@@ -1,12 +1,6 @@
 const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 const { isOwner } = require("../../../utils/isOwner");
-
-function normalizeJid(jid) {
-    return String(jid || "")
-        .split(":")[0]
-        .split("@")[0]
-        .replace(/\D/g, "");
-}
+const { fetchAbout, updateAbout } = require("../../../utils/whatsapp");
 
 module.exports = {
     cmd: ["setbio"],
@@ -26,7 +20,7 @@ module.exports = {
         }
 
         try {
-            await Moody.updateProfileStatus(status);
+            await updateAbout(Moody, status);
         } catch (error) {
             console.error("[SETBIO] No se pudo actualizar la bio:", error);
             return m.reply(`No se pudo actualizar la bio: ${error.message || "error desconocido"}`);
@@ -39,17 +33,14 @@ module.exports = {
 
         try {
             const normalizedBotJid = jidNormalizedUser(botJid);
-            let confirmedStatus;
+            let confirmedStatus = "";
             for (let attempt = 0; attempt < 3; attempt++) {
                 if (attempt > 0) {
                     await new Promise((resolve) => setTimeout(resolve, 1000));
                 }
 
-                const statuses = await Moody.fetchStatus(normalizedBotJid);
-                const profileStatus = statuses?.find(
-                    (profile) => normalizeJid(profile.id) === normalizeJid(normalizedBotJid),
-                ) || statuses?.[0];
-                confirmedStatus = profileStatus?.status?.status;
+                const { about } = await fetchAbout(Moody, [normalizedBotJid]);
+                confirmedStatus = about;
                 if (confirmedStatus === status) break;
             }
 
