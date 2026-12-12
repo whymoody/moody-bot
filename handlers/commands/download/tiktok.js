@@ -13,6 +13,25 @@ const TIKTOK_COOKIES = path.resolve(
     path.join(__dirname, "../../../storage/cookies/tiktok-cookies.txt"),
 );
 
+/* ─── TIPOGRAFÍA SMALL CAPS ─── */
+const SMALL_CAPS_MAP = {
+  a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ғ", g: "ɢ", h: "ʜ", i: "ɪ", j: "ᴊ",
+  k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ", q: "q", r: "ʀ", s: "ꜱ", t: "ᴛ",
+  u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ",
+  A: "ᴀ", B: "ʙ", C: "ᴄ", D: "ᴅ", E: "ᴇ", F: "ғ", G: "ɢ", H: "ʜ", I: "ɪ", J: "ᴊ",
+  K: "ᴋ", L: "ʟ", M: "ᴍ", N: "ɴ", O: "ᴏ", P: "ᴘ", Q: "q", R: "ʀ", S: "ꜱ", T: "ᴛ",
+  U: "ᴜ", V: "ᴠ", W: "ᴡ", X: "x", Y: "ʏ", Z: "ᴢ",
+  "á": "á", "é": "é", "í": "í", "ó": "ó", "ú": "ú", "ñ": "ñ",
+  "Á": "á", "É": "é", "Í": "í", "Ó": "ó", "Ú": "ú", "Ñ": "ñ",
+};
+
+function toSmallCaps(text) {
+  return String(text ?? "")
+    .split("")
+    .map((c) => SMALL_CAPS_MAP[c] || c)
+    .join("");
+}
+
 function cookiesArg() {
   return fs.existsSync(TIKTOK_COOKIES)
     ? `--cookies "${TIKTOK_COOKIES}"`
@@ -25,7 +44,7 @@ module.exports = {
   cmd: ["tiktok", "tt", "tiktokdl"],
   help: ["tiktok"],
   exec: async (m, Moody, { args }) => {
-    const url = args.find(arg => arg.includes("tiktok.com"));
+    const url = args.find((arg) => arg.includes("tiktok.com"));
     if (!url) return m.reply("*∙ Ingresa un enlace válido de TikTok.*");
 
     await m.reply(
@@ -34,7 +53,10 @@ module.exports = {
         : "*Obteniendo información y descargando...*",
     );
 
-    const jobDir = path.join(os.tmpdir(), `tt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    const jobDir = path.join(
+      os.tmpdir(),
+      `tt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    );
     fs.mkdirSync(jobDir, { recursive: true });
 
     if (APIFY_TOKEN) {
@@ -55,65 +77,79 @@ module.exports = {
 
     const comandoInfo = `yt-dlp --impersonate chrome ${cookiesArg()} --dump-json --no-playlist "${url}"`;
 
-    exec(comandoInfo, { timeout: 60000, maxBuffer: 1024 * 1024 * 10 }, async (errInfo, stdoutInfo, stderrInfo) => {
-      let data = null;
-      let esFoto = false;
+    exec(
+      comandoInfo,
+      { timeout: 60000, maxBuffer: 1024 * 1024 * 10 },
+      async (errInfo, stdoutInfo, stderrInfo) => {
+        let data = null;
+        let esFoto = false;
 
-      if (!errInfo) {
-        for (const line of stdoutInfo.split("\n")) {
-          try {
-            const parsed = JSON.parse(line.trim());
-            if (parsed) { data = parsed; break; }
-          } catch (_) {}
+        if (!errInfo) {
+          for (const line of stdoutInfo.split("\n")) {
+            try {
+              const parsed = JSON.parse(line.trim());
+              if (parsed) {
+                data = parsed;
+                break;
+              }
+            } catch (_) {}
+          }
         }
-      }
 
-      if (errInfo || !data) {
-        const errorMsg = (stderrInfo || errInfo?.message || "").toLowerCase();
-        if (errorMsg.includes("unsupported url") || errorMsg.includes("no video formats found")) {
-          esFoto = true;
-          console.log("[TIKTOK] Post de fotos detectado. yt-dlp no lo soporta, usando gallery-dl...");
-        } else {
-          console.error("[TIKTOK INFO ERR]", stderrInfo || errInfo?.message);
-          fs.rm(jobDir, { recursive: true, force: true }, () => {});
-          if (/log in|login|sign in|cookies|not comfortable/i.test(errorMsg)) {
+        if (errInfo || !data) {
+          const errorMsg = (stderrInfo || errInfo?.message || "").toLowerCase();
+          if (
+            errorMsg.includes("unsupported url") ||
+            errorMsg.includes("no video formats found")
+          ) {
+            esFoto = true;
+            console.log(
+              "[TIKTOK] Post de fotos detectado. yt-dlp no lo soporta, usando gallery-dl...",
+            );
+          } else {
+            console.error("[TIKTOK INFO ERR]", stderrInfo || errInfo?.message);
+            fs.rm(jobDir, { recursive: true, force: true }, () => {});
+            if (/log in|login|sign in|cookies|not comfortable/i.test(errorMsg)) {
+              return m.reply(
+                "TikTok pide iniciar sesión para ver este contenido.\n" +
+                  `_Actualiza las cookies en:_ ${TIKTOK_COOKIES}`,
+              );
+            }
             return m.reply(
-              "TikTok pide iniciar sesión para ver este contenido.\n" +
-                `_Actualiza las cookies en:_ ${TIKTOK_COOKIES}`
+              "No se pudo obtener el video. Asegúrate de que el enlace sea público.",
             );
           }
-          return m.reply("No se pudo obtener el video. Asegúrate de que el enlace sea público.");
-        }
-      }
-
-      let txtdlauto = null;
-      if (data) {
-        let duracion = "0s";
-        if (Number.isFinite(data.duration) && data.duration > 0) {
-          const min = Math.floor(data.duration / 60);
-          const seg = Math.floor(data.duration % 60);
-          duracion = min > 0 ? `${min}m ${seg}s` : `${seg}s`;
         }
 
-        txtdlauto = `	╭  ✦ TikTok Download ✦  ╮\n
- *◦ Nombre :* ${data.uploader || 'Desconocido'}
- *◦ Usuario :* @${data.uploader_id || 'Desconocido'}
+        let txtdlauto = null;
+        if (data) {
+          let duracion = "0s";
+          if (Number.isFinite(data.duration) && data.duration > 0) {
+            const min = Math.floor(data.duration / 60);
+            const seg = Math.floor(data.duration % 60);
+            duracion = min > 0 ? `${min}m ${seg}s` : `${seg}s`;
+          }
+
+          txtdlauto = toSmallCaps(`	╭  ✦ TikTok Download ✦  ╮\n
+ *◦ Nombre :* ${data.uploader || "Desconocido"}
+ *◦ Usuario :* @${data.uploader_id || "Desconocido"}
  *◦ Duración :* ${duracion}
  *◦ Reproducido :* ${ConvertMiles(data.view_count || 0)}
  *◦ Likes :* ${ConvertMiles(data.like_count || 0)}
  *◦ Comentarios :* ${ConvertMiles(data.comment_count || 0)}
  *◦ Compartido :* ${ConvertMiles(data.repost_count || 0)}\n
 	╭  ✦ Music Info ✦  ╮\n
- *◦ Música :* ${data.track || 'Original Sound'}\n
-> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`;
-      }
+ *◦ Música :* ${data.track || "Original Sound"}\n
+> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`);
+        }
 
-      if (esFoto) {
-        await ejecutarGalleryDl(url, jobDir, m, Moody, txtdlauto);
-      } else {
-        await ejecutarYtDlpDescarga(url, jobDir, m, Moody, txtdlauto);
-      }
-    });
+        if (esFoto) {
+          await ejecutarGalleryDl(url, jobDir, m, Moody, txtdlauto);
+        } else {
+          await ejecutarYtDlpDescarga(url, jobDir, m, Moody, txtdlauto);
+        }
+      },
+    );
   },
 };
 
@@ -153,7 +189,8 @@ async function descargarConApify(url, jobDir, m, Moody) {
     Number.isFinite(duration) && duration > 0
       ? `${Math.floor(duration / 60)}m ${Math.floor(duration % 60)}s`
       : "0s";
-  const caption = `	╭  ✦ TikTok Download ✦  ╮\n
+
+  const caption = toSmallCaps(`	╭  ✦ TikTok Download ✦  ╮\n
  *◦ Nombre :* ${post.authorNickname || "Desconocido"}
  *◦ Usuario :* @${post.authorUsername || "Desconocido"}
  *◦ Duración :* ${durationText}
@@ -163,7 +200,7 @@ async function descargarConApify(url, jobDir, m, Moody) {
  *◦ Compartido :* ${ConvertMiles(post.shareCount || 0)}\n
 	╭  ✦ Music Info ✦  ╮\n
  *◦ Música :* ${post.musicTitle || "Original Sound"}\n
-> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`;
+> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`);
 
   const mediaUrl = new URL(post.downloadUrl);
   if (mediaUrl.protocol !== "https:" || mediaUrl.hostname !== "api.apify.com") {
@@ -179,33 +216,48 @@ async function descargarConApify(url, jobDir, m, Moody) {
 }
 
 async function ejecutarYtDlpDescarga(url, jobDir, m, Moody, caption) {
-  const outputTemplate = path.join(jobDir, "tt_media_%(id)s_%(autonumber)s.%(ext)s").replace(/\\/g, "/");
+  const outputTemplate = path
+    .join(jobDir, "tt_media_%(id)s_%(autonumber)s.%(ext)s")
+    .replace(/\\/g, "/");
   const comandoDescarga = `yt-dlp --impersonate chrome ${cookiesArg()} "${url}" -o "${outputTemplate}" --no-playlist --retries 3 --fragment-retries 3`;
 
   try {
     await new Promise((resolve, reject) => {
-      exec(comandoDescarga, { timeout: 120000, maxBuffer: 1024 * 1024 * 10 }, (err, stdout, stderr) => {
-        if (err) {
-          const combined = (stdout || "") + (stderr || "");
-          const completa = /\[download\]\s+100%/.test(combined) || /has already been downloaded/i.test(combined);
-          if (err || !completa) {
-            console.error("[TIKTOK DL]", err?.message, combined.slice(-400));
-            return reject(new Error("Error al descargar el video."));
+      exec(
+        comandoDescarga,
+        { timeout: 120000, maxBuffer: 1024 * 1024 * 10 },
+        (err, stdout, stderr) => {
+          if (err) {
+            const combined = (stdout || "") + (stderr || "");
+            const completa =
+              /\[download\]\s+100%/.test(combined) ||
+              /has already been downloaded/i.test(combined);
+            if (err || !completa) {
+              console.error("[TIKTOK DL]", err?.message, combined.slice(-400));
+              return reject(new Error("Error al descargar el video."));
+            }
           }
-        }
-        resolve();
-      });
+          resolve();
+        },
+      );
     });
 
     const files = fs.existsSync(jobDir)
-      ? fs.readdirSync(jobDir).filter(f => f.startsWith("tt_media_") && !f.endsWith(".part"))
+      ? fs
+          .readdirSync(jobDir)
+          .filter((f) => f.startsWith("tt_media_") && !f.endsWith(".part"))
       : [];
 
     if (files.length === 0) throw new Error("No se generó ningún archivo.");
 
     for (const fileName of files) {
       const filePath = path.join(jobDir, fileName);
-      await enviarArchivo(filePath, caption || "*Video descargado*", m, Moody);
+      await enviarArchivo(
+        filePath,
+        caption || "*Video descargado*",
+        m,
+        Moody,
+      );
     }
   } catch (e) {
     console.error("[TIKTOK YTDLP]", e);
@@ -222,20 +274,28 @@ async function ejecutarGalleryDl(url, jobDir, m, Moody, captionBase) {
 
   try {
     await new Promise((resolve) => {
-      exec(comandoGallery, { timeout: 120000, maxBuffer: 1024 * 1024 * 10 }, (err, stdout, stderr) => {
-        if (stdout) console.log("SALIDA DE GALLERY-DL:", stdout);
-        if (err) console.error("ERROR DE GALLERY-DL:", err.message);
-        if (stderr) console.error("STDERR DE GALLERY-DL:", stderr);
-        resolve();
-      });
+      exec(
+        comandoGallery,
+        { timeout: 120000, maxBuffer: 1024 * 1024 * 10 },
+        (err, stdout, stderr) => {
+          if (stdout) console.log("SALIDA DE GALLERY-DL:", stdout);
+          if (err) console.error("ERROR DE GALLERY-DL:", err.message);
+          if (stderr) console.error("STDERR DE GALLERY-DL:", stderr);
+          resolve();
+        },
+      );
     });
 
     const files = listarArchivos(jobDir);
     if (files.length === 0) {
-      return m.reply("No se pudieron descargar las imágenes. El post puede ser privado o requerir cookies.");
+      return m.reply(
+        "No se pudieron descargar las imágenes. El post puede ser privado o requerir cookies.",
+      );
     }
 
-    const caption = captionBase || `	╭  ✦ TikTok Download ✦  ╮\n\n *◦ Tipo :* Post de fotos\n *◦ Archivos :* ${files.length}\n\n> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`;
+    const caption =
+      captionBase ||
+      toSmallCaps(`	╭  ✦ TikTok Download ✦  ╮\n\n *◦ Tipo :* Post de fotos\n *◦ Archivos :* ${files.length}\n\n> ʟɪɢʜᴛᴡᴇɪɢʜᴛ ᴡᴀʙᴏᴛ ᴍᴀᴅᴇ ʙʏ ${BOT_CONFIG.CREATOR_NAME} ©`);
 
     for (const filePath of files) {
       await enviarArchivo(filePath, caption, m, Moody);
@@ -257,24 +317,41 @@ async function enviarArchivo(filePath, caption, m, Moody) {
     const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
     if (!isVideo && !isImage) return;
 
+    const styledCaption = toSmallCaps(caption || "*Video descargado*");
+
     if (sizeMB > 64) {
       const lower = fileName.toLowerCase();
       let docMimetype = "application/octet-stream";
       if (lower.endsWith(".mp4")) docMimetype = "video/mp4";
-      else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) docMimetype = "image/jpeg";
+      else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
+        docMimetype = "image/jpeg";
       else if (lower.endsWith(".webp")) docMimetype = "image/webp";
       else if (lower.endsWith(".png")) docMimetype = "image/png";
 
-      await Moody.sendMessage(m.chat, {
-        document: buffer,
-        mimetype: docMimetype,
-        fileName: fileName,
-        caption: `${caption}\n\n_Archivo de ${sizeMB.toFixed(1)}MB enviado como documento_`
-      }, { quoted: m });
+      await Moody.sendMessage(
+        m.chat,
+        {
+          document: buffer,
+          mimetype: docMimetype,
+          fileName: fileName,
+          caption: toSmallCaps(
+            `${caption || "*Video descargado*"}\n\n_Archivo de ${sizeMB.toFixed(1)}MB enviado como documento_`,
+          ),
+        },
+        { quoted: m },
+      );
     } else if (isVideo) {
-      await Moody.sendMessage(m.chat, { video: buffer, caption }, { quoted: m });
+      await Moody.sendMessage(
+        m.chat,
+        { video: buffer, caption: styledCaption },
+        { quoted: m },
+      );
     } else {
-      await Moody.sendMessage(m.chat, { image: buffer, caption }, { quoted: m });
+      await Moody.sendMessage(
+        m.chat,
+        { image: buffer, caption: styledCaption },
+        { quoted: m },
+      );
     }
   } catch (e) {
     console.error(`[TIKTOK SEND FAIL] ${fileName}:`, e.message);
@@ -287,13 +364,18 @@ function listarArchivos(dir) {
 
   function walk(current) {
     let items;
-    try { items = fs.readdirSync(current, { withFileTypes: true }); } catch (_) { return; }
+    try {
+      items = fs.readdirSync(current, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
     for (const item of items) {
       const full = path.join(current, item.name);
       if (item.isDirectory()) walk(full);
-      else if (extValidas.test(item.name) && !item.name.endsWith(".part")) resultados.push(full);
+      else if (extValidas.test(item.name) && !item.name.endsWith(".part"))
+        resultados.push(full);
     }
   }
   walk(dir);
   return resultados;
-}
+	}
